@@ -8,7 +8,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<BusinessUnit> BusinessUnits => Set<BusinessUnit>();
-    public DbSet<ApplicationPlatform> ApplicationPlatforms => Set<ApplicationPlatform>();
+    public DbSet<SoftwareApplication> Applications => Set<SoftwareApplication>();
+    public DbSet<Platform> Platforms => Set<Platform>();
+    public DbSet<PodPlatform> PodPlatforms => Set<PodPlatform>();
+    public DbSet<InitiativePlatform> InitiativePlatforms => Set<InitiativePlatform>();
     public DbSet<Pod> Pods => Set<Pod>();
     public DbSet<PodMember> PodMembers => Set<PodMember>();
     public DbSet<PodApplication> PodApplications => Set<PodApplication>();
@@ -67,11 +70,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Name).IsUnique();
         });
 
-        b.Entity<ApplicationPlatform>(e =>
+        b.Entity<SoftwareApplication>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(200).UseCollation(ciCollation);
             e.HasIndex(x => x.Name).IsUnique();
+            e.HasOne(x => x.Platform).WithMany(x => x.Applications).HasForeignKey(x => x.PlatformId).OnDelete(DeleteBehavior.Restrict);
         });
+        b.Entity<Platform>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200).UseCollation(ciCollation);
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+        b.Entity<PodPlatform>().HasKey(x => new { x.PodId, x.PlatformId });
+        b.Entity<PodPlatform>().HasOne(x => x.Platform).WithMany().HasForeignKey(x => x.PlatformId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InitiativePlatform>().HasKey(x => new { x.InitiativeId, x.PlatformId });
+        b.Entity<InitiativePlatform>().HasOne(x => x.Platform).WithMany().HasForeignKey(x => x.PlatformId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Pod>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(200).UseCollation(ciCollation);
@@ -83,10 +97,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<PodMember>().Property(x => x.MembershipPercent).HasDefaultValue(100m);
         b.Entity<PodMember>().ToTable(t => t.HasCheckConstraint("CK_PodMembers_MembershipPercent", "CAST(\"MembershipPercent\" AS numeric) >= 1 AND CAST(\"MembershipPercent\" AS numeric) <= 100"));
         b.Entity<PodMember>().HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
-        b.Entity<PodApplication>().HasKey(x => new { x.PodId, x.ApplicationPlatformId });
-        b.Entity<PodApplication>().HasOne(x => x.ApplicationPlatform).WithMany().HasForeignKey(x => x.ApplicationPlatformId).OnDelete(DeleteBehavior.Restrict);
-        b.Entity<InitiativeApplication>().HasKey(x => new { x.InitiativeId, x.ApplicationPlatformId });
-        b.Entity<InitiativeApplication>().HasOne(x => x.ApplicationPlatform).WithMany().HasForeignKey(x => x.ApplicationPlatformId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PodApplication>().HasKey(x => new { x.PodId, x.ApplicationId });
+        b.Entity<PodApplication>().HasOne(x => x.SoftwareApplication).WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InitiativeApplication>().HasKey(x => new { x.InitiativeId, x.ApplicationId });
+        b.Entity<InitiativeApplication>().HasOne(x => x.SoftwareApplication).WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<InitiativeAllocation>().HasOne(x => x.Pod).WithMany().HasForeignKey(x => x.PodId).OnDelete(DeleteBehavior.Restrict);
 
         b.Entity<Discipline>(e =>

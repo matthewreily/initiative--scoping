@@ -17,7 +17,9 @@ public sealed record PeopleCsvRow(
     bool IsActive,
     string? Vendor = null,
     string? Discipline = null,
-    IReadOnlyList<PeopleCsvPod>? Pods = null);
+    IReadOnlyList<PeopleCsvPod>? Pods = null,
+    IReadOnlyList<string>? Platforms = null,
+    IReadOnlyList<string>? Applications = null);
 
 public sealed record PeopleCsvPod(string Name, decimal? MembershipPercent = null);
 
@@ -36,7 +38,7 @@ public sealed record PeopleCsvResult(IReadOnlyList<PeopleCsvRow> Rows, IReadOnly
 /// </summary>
 public static class PeopleCsv
 {
-    public static readonly string[] Headers = ["DisplayName", "ExternalIds", "ResourceType", "BusinessUnit", "Seniority", "Location", "ResourcingClass", "IsActive", "Vendor", "Discipline", "Pods"];
+    public static readonly string[] Headers = ["DisplayName", "ExternalIds", "ResourceType", "BusinessUnit", "Seniority", "Location", "ResourcingClass", "IsActive", "Vendor", "Discipline", "Pods", "Platforms", "Applications"];
     private static readonly string[] Required = Headers[..7];
 
     private static readonly CsvConfiguration Config = new(CultureInfo.InvariantCulture)
@@ -74,12 +76,13 @@ public static class PeopleCsv
 
         while (csv.Read())
         {
+            string? Field(string field) => RestoreSpreadsheetText(csv.GetField(field));
             var line = csv.Parser.Row;
-            var name = csv.GetField("DisplayName") ?? string.Empty;
-            var resourceType = (csv.GetField("ResourceType") ?? string.Empty).Trim();
-            var businessUnit = csv.GetField("BusinessUnit") ?? string.Empty;
-            var location = csv.GetField("Location") ?? string.Empty;
-            var seniority = (csv.GetField("Seniority") ?? string.Empty).Trim();
+            var name = Field("DisplayName") ?? string.Empty;
+            var resourceType = (Field("ResourceType") ?? string.Empty).Trim();
+            var businessUnit = Field("BusinessUnit") ?? string.Empty;
+            var location = Field("Location") ?? string.Empty;
+            var seniority = (Field("Seniority") ?? string.Empty).Trim();
 
             if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(resourceType) || string.IsNullOrWhiteSpace(businessUnit)
                 || string.IsNullOrWhiteSpace(seniority) || string.IsNullOrWhiteSpace(location))
@@ -100,7 +103,7 @@ public static class PeopleCsv
                 continue;
             }
 
-            var discipline = hasDiscipline ? csv.GetField("Discipline") : null;
+            var discipline = hasDiscipline ? Field("Discipline") : null;
             discipline = string.IsNullOrWhiteSpace(discipline) ? null : discipline.Trim();
             if (discipline is not null && discipline.Length > Discipline.MaxNameLength)
             {
@@ -108,7 +111,7 @@ public static class PeopleCsv
                 continue;
             }
 
-            if (RateCardCsv.ResolveClass(csv.GetField("ResourcingClass"), classes) is not { } resourcingClass)
+            if (RateCardCsv.ResolveClass(Field("ResourcingClass"), classes) is not { } resourcingClass)
             {
                 errors.Add(new PeopleCsvError(line, $"Unknown ResourcingClass '{csv.GetField("ResourcingClass")}'."));
                 continue;
@@ -117,7 +120,7 @@ public static class PeopleCsv
             var isActive = true;
             if (hasActive)
             {
-                var text = csv.GetField("IsActive");
+                var text = Field("IsActive");
                 if (!string.IsNullOrWhiteSpace(text) && !TryParseBool(text, out isActive))
                 {
                     errors.Add(new PeopleCsvError(line, $"Invalid IsActive '{text}' (use true/false)."));
@@ -125,12 +128,12 @@ public static class PeopleCsv
                 }
             }
 
-            var ids = (csv.GetField("ExternalIds") ?? string.Empty)
+            var ids = (Field("ExternalIds") ?? string.Empty)
                 .Split([';', ',', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            var vendor = hasVendor ? csv.GetField("Vendor") : null;
+            var vendor = hasVendor ? Field("Vendor") : null;
             vendor = string.IsNullOrWhiteSpace(vendor) ? null : vendor.Trim();
             if (!resourcingClass.IsVendor && vendor is not null)
             {
@@ -139,7 +142,7 @@ public static class PeopleCsv
             }
 
             var pods = new List<PeopleCsvPod>();
-            var podCell = hasPods ? csv.GetField("Pods") : null;
+            var podCell = hasPods ? Field("Pods") : null;
             var invalidPods = false;
             if (!string.IsNullOrWhiteSpace(podCell))
             {
@@ -187,6 +190,11 @@ public static class PeopleCsv
     public static void Write(TextWriter writer, IEnumerable<PeopleCsvRow> rows)
     {
         using var csv = new CsvWriter(writer, Config, leaveOpen: true);
+        void WriteField(string text)
+        {
+            var value = text.Trim(Config.WhiteSpaceChars);
+            csv.WriteField(IsUnsafeSpreadsheetText(value) ? "'" + value : value);
+        }
         foreach (var h in Headers)
         {
             csv.WriteField(h);
@@ -194,21 +202,29 @@ public static class PeopleCsv
         csv.NextRecord();
         foreach (var r in rows)
         {
-            csv.WriteField(r.DisplayName);
-            csv.WriteField(string.Join(";", r.ExternalIds));
-            csv.WriteField(r.ResourceType);
-            csv.WriteField(r.BusinessUnit);
-            csv.WriteField(r.Seniority);
-            csv.WriteField(r.Location);
-            csv.WriteField(r.ResourcingClass.Name);
-            csv.WriteField(r.IsActive ? "true" : "false");
-            csv.WriteField(r.Vendor ?? string.Empty);
-            csv.WriteField(r.Discipline ?? string.Empty);
-            csv.WriteField(string.Join(";", (r.Pods ?? []).Select(p => p.MembershipPercent is { } percent ? $"{p.Name}:{percent.ToString(CultureInfo.InvariantCulture)}" : p.Name)));
+            WriteField(r.DisplayName);
+            WriteField(string.Join(";", r.ExternalIds));
+            WriteField(r.ResourceType);
+            WriteField(r.BusinessUnit);
+            WriteField(r.Seniority);
+            WriteField(r.Location);
+            WriteField(r.ResourcingClass.Name);
+            WriteField(r.IsActive ? "true" : "false");
+            WriteField(r.Vendor ?? string.Empty);
+            WriteField(r.Discipline ?? string.Empty);
+            WriteField(string.Join(";", (r.Pods ?? []).Select(p => p.MembershipPercent is { } percent ? $"{p.Name}:{percent.ToString(CultureInfo.InvariantCulture)}" : p.Name)));
+            WriteField(string.Join(";", r.Platforms ?? []));
+            WriteField(string.Join(";", r.Applications ?? []));
             csv.NextRecord();
         }
         csv.Flush();
     }
+
+    private static bool IsUnsafeSpreadsheetText(string value) =>
+        value is ['=' or '+' or '-' or '@' or '\t' or '\r' or '\n' or '\'', ..];
+
+    private static string? RestoreSpreadsheetText(string? value) =>
+        value is ['\'', ..] && IsUnsafeSpreadsheetText(value[1..]) ? value[1..] : value;
 
     private static string NormalizeHeader(string header) => header.Replace(" ", string.Empty).ToLowerInvariant() switch
     {

@@ -18,20 +18,27 @@ public partial class InitiativesController
     }
 
     [HttpPost]
-    public async Task<IActionResult> UpdateApplications(int id, int[] applicationIds, CancellationToken ct)
+    public async Task<IActionResult> UpdateApplications(int id, int[] applicationIds, int[] platformIds, int[] offeredInactiveApplicationIds, int[] offeredInactivePlatformIds, CancellationToken ct)
     {
         var initiative = await LoadAsync(id, ct);
         if (initiative is null) return NotFound();
         if (!InitiativeAccess.CanEdit(currentUser, initiative)) return Forbid();
         if (!InitiativeAccess.IsScopeEditable(initiative)) return RedirectWithError(ScopeLockedMessage, id);
-        var ids = applicationIds.Distinct().ToArray();
-        if (await db.ApplicationPlatforms.CountAsync(x => ids.Contains(x.Id) && x.IsActive, ct) != ids.Length)
-            return RedirectWithError("Choose active applications/platforms only.", id);
-        var existing = await db.InitiativeApplications.Where(x => x.InitiativeId == id).ToListAsync(ct);
-        var before = existing.Select(x => x.ApplicationPlatformId).ToArray();
-        db.InitiativeApplications.RemoveRange(existing.Where(x => !ids.Contains(x.ApplicationPlatformId)));
-        db.InitiativeApplications.AddRange(ids.Except(before).Select(appId => new InitiativeApplication { InitiativeId = id, ApplicationPlatformId = appId }));
-        audit.Record(nameof(Initiative), id, AuditActions.Update, new { ApplicationsBefore = before, ApplicationsAfter = ids });
+        var existing = await db.InitiativeApplications.Include(x => x.SoftwareApplication).Where(x => x.InitiativeId == id).ToListAsync(ct);
+        var existingPlatforms = await db.InitiativePlatforms.Include(x => x.Platform).Where(x => x.InitiativeId == id).ToListAsync(ct);
+        var before = existing.Select(x => x.ApplicationId).ToArray();
+        var platformsBefore = existingPlatforms.Select(x => x.PlatformId).ToArray();
+        var ids = applicationIds.Concat(existing.Where(x => !x.SoftwareApplication!.IsActive && !offeredInactiveApplicationIds.Contains(x.ApplicationId)).Select(x => x.ApplicationId)).Distinct().ToArray();
+        if (await db.Applications.CountAsync(x => ids.Contains(x.Id) && (x.IsActive || before.Contains(x.Id)), ct) != ids.Length)
+            return RedirectWithError("Choose active applications only.", id);
+        var platforms = platformIds.Concat(existingPlatforms.Where(x => !x.Platform!.IsActive && !offeredInactivePlatformIds.Contains(x.PlatformId)).Select(x => x.PlatformId)).Distinct().ToArray();
+        if (await db.Platforms.CountAsync(x => platforms.Contains(x.Id) && (x.IsActive || platformsBefore.Contains(x.Id)), ct) != platforms.Length)
+            return RedirectWithError("Choose active platforms only.", id);
+        db.InitiativeApplications.RemoveRange(existing.Where(x => !ids.Contains(x.ApplicationId)));
+        db.InitiativeApplications.AddRange(ids.Except(before).Select(appId => new InitiativeApplication { InitiativeId = id, ApplicationId = appId }));
+        db.InitiativePlatforms.RemoveRange(existingPlatforms.Where(x => !platforms.Contains(x.PlatformId)));
+        db.InitiativePlatforms.AddRange(platforms.Except(platformsBefore).Select(platformId => new InitiativePlatform { InitiativeId = id, PlatformId = platformId }));
+        audit.Record(nameof(Initiative), id, AuditActions.Update, new { ApplicationsBefore = before, ApplicationsAfter = ids, PlatformsBefore = platformsBefore, PlatformsAfter = platforms });
         await db.SaveChangesAsync(ct);
         return RedirectToAction(nameof(DevelopmentPods), new { id });
     }
@@ -100,13 +107,16 @@ public partial class InitiativesController
     private Task<Pod?> LoadPod(int id, CancellationToken ct) => db.Pods.Include(p => p.Members).ThenInclude(m => m.Person).ThenInclude(p => p!.ResourcingClass).AsSplitQuery().SingleOrDefaultAsync(p => p.Id == id, ct);
     private async Task<InitiativePodsModel> PodModel(Initiative initiative, int podId, CancellationToken ct)
     {
-        var ids = await db.InitiativeApplications.Where(x => x.InitiativeId == initiative.Id).Select(x => x.ApplicationPlatformId).ToArrayAsync(ct);
-        var pods = await db.Pods.Where(x => x.IsActive).Include(x => x.Applications).Include(x => x.Members).ThenInclude(m => m.Person).OrderBy(x => x.Name).AsSplitQuery().ToListAsync(ct);
+        var ids = await db.InitiativeApplications.Where(x => x.InitiativeId == initiative.Id).Select(x => x.ApplicationId).ToArrayAsync(ct);
+        var platformIds = await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).Select(x => x.PlatformId).ToArrayAsync(ct);
+        var pods = await db.Pods.Where(x => x.IsActive).Include(x => x.Applications).ThenInclude(x => x.SoftwareApplication).Include(x => x.Platforms).ThenInclude(x => x.Platform).Include(x => x.Members).ThenInclude(m => m.Person).OrderBy(x => x.Name).AsSplitQuery().ToListAsync(ct);
+        var reasons = pods.ToDictionary(p => p.Id, p => PodOwnership.SuggestionReasons(p, ids, platformIds));
         return new InitiativePodsModel
         {
             Initiative = initiative, CanEdit = InitiativeAccess.CanEdit(currentUser, initiative) && InitiativeAccess.IsScopeEditable(initiative),
-            Applications = await db.ApplicationPlatforms.Where(x => x.IsActive || ids.Contains(x.Id)).OrderBy(x => x.Name).ToListAsync(ct),
-            ApplicationIds = ids, Pods = pods, Suggested = pods.Where(p => p.Applications.Any(a => ids.Contains(a.ApplicationPlatformId))).ToList(), PodId = podId
+            Applications = await db.Applications.Where(x => x.IsActive || ids.Contains(x.Id)).OrderBy(x => x.Name).ToListAsync(ct),
+            Platforms = await db.Platforms.Where(x => x.IsActive || platformIds.Contains(x.Id)).OrderBy(x => x.Name).ToListAsync(ct), PlatformIds = platformIds,
+            ApplicationIds = ids, Pods = pods, Suggested = pods.Where(p => reasons[p.Id].Count > 0).ToList(), SuggestionReasons = reasons, PodId = podId
         };
     }
     private static string SkippedMessage(PodPlan plan) => plan.Skipped.Count == 0 ? "" : "Skipped: " + string.Join("; ", plan.Skipped);

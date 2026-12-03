@@ -1,6 +1,6 @@
-@model List<ApplicationPlatform>
-@{ ViewData["Title"] = "Applications / Platforms"; }
-<h2 class="h4">Applications / Platforms</h2>
+@model List<SoftwareApplication>
+@{ ViewData["Title"] = "Applications"; }
+<h2 class="h4">Applications</h2>
 <p><a asp-action="Create" class="btn btn-primary">Create</a></p>
 <div class="row g-3">
 @foreach (var item in Model)

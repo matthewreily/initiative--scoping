@@ -16,6 +16,133 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
 {
     private const string Header = "DisplayName,ExternalIds,ResourceType,BusinessUnit,Seniority,Location,ResourcingClass";
 
+    [Theory]
+    [InlineData("Pod", "=1+1")]
+    [InlineData("Platform", "=1+1")]
+    [InlineData("Application", "=1+1")]
+    [InlineData("Person", "=1+1")]
+    [InlineData("ExternalIds", "+ops@example.com")]
+    [InlineData("Pod", "'+ops")]
+    [InlineData("Platform", "'plain")]
+    [InlineData("Application", "''x")]
+    [InlineData("ExternalIds", "'+ops")]
+    [InlineData("ExternalIds", "'plain")]
+    [InlineData("ExternalIds", "''x")]
+    public async Task Export_neutralizes_formula_text_and_round_trips_without_renaming(string field, string text)
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.GetAsync("/Admin/People");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sample = await db.People.FirstAsync();
+        var key = Guid.NewGuid().ToString("N");
+        var person = new Person { DisplayName = "Person " + key, BusinessUnitId = sample.BusinessUnitId, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, VendorId = sample.VendorId, Location = sample.Location };
+        var platform = new Platform { Name = "Platform " + key };
+        var app = new SoftwareApplication { Name = "App " + key };
+        var pod = new Pod { Name = "Pod " + key, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person, MembershipPercent = 37.5m }], Platforms = [new() { Platform = platform }], Applications = [new() { SoftwareApplication = app }] };
+        var unsafeText = field == "ExternalIds" ? text : text + key;
+        switch (field)
+        {
+            case "Pod": pod.Name = unsafeText; break;
+            case "Platform": platform.Name = unsafeText; break;
+            case "Application": app.Name = unsafeText; break;
+            case "Person": person.DisplayName = unsafeText; break;
+            case "ExternalIds": person.ExternalIds = unsafeText; break;
+        }
+        db.Pods.Add(pod);
+        await db.SaveChangesAsync();
+        var response = await client.GetAsync("/Admin/People/Export");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var csv = await response.Content.ReadAsStringAsync();
+        Assert.Contains("'" + unsafeText, csv);
+        var summary = await Import(client, csv);
+        Assert.Contains("Import complete: 0 added", summary);
+        var actual = await db.People.AsNoTracking().SingleAsync(x => x.Id == person.Id);
+        Assert.Equal(person.DisplayName, actual.DisplayName);
+        Assert.Equal(person.ExternalIds, actual.ExternalIds);
+        Assert.Equal(pod.Name, (await db.Pods.AsNoTracking().SingleAsync(x => x.Id == pod.Id)).Name);
+        Assert.Equal(platform.Name, (await db.Platforms.AsNoTracking().SingleAsync(x => x.Id == platform.Id)).Name);
+        Assert.Equal(app.Name, (await db.Applications.AsNoTracking().SingleAsync(x => x.Id == app.Id)).Name);
+        Assert.Equal(37.5m, (await db.PodMembers.AsNoTracking().SingleAsync(x => x.PodId == pod.Id && x.PersonId == person.Id)).MembershipPercent);
+    }
+
+    [Fact]
+    public async Task Template_neutralizes_formula_like_resourcing_class()
+    {
+        var client = factory.CreateClient();
+        await client.GetAsync("/Admin/People");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var resourcingClass = new ResourcingClass { Name = "+X", SortOrder = -999, IsActive = true };
+        db.ResourcingClasses.Add(resourcingClass);
+        await db.SaveChangesAsync();
+        try
+        {
+            var response = await client.GetAsync("/Admin/People/Template");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var csv = await response.Content.ReadAsStringAsync();
+            Assert.Contains("'+X", csv);
+            var parsed = PeopleCsv.Parse(new StringReader(csv), await db.ResourcingClasses.ToListAsync());
+            Assert.True(parsed.IsValid);
+            Assert.Contains(parsed.Rows, r => r.ResourcingClass.Id == resourcingClass.Id);
+        }
+        finally
+        {
+            db.ResourcingClasses.Remove(resourcingClass);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("Payments\t:50", "Payments", 50)]
+    [InlineData("=Formula:40", "=Formula", 40)]
+    public async Task Import_trims_pod_names_and_allows_formula_like_names(string entry, string name, decimal percent)
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var key = Guid.NewGuid().ToString("N");
+        var csv = $"{Header},Pods\nWhitespace {key},ID-{key},Software Engineer,Boarding,Mid,Onshore,Internal,{entry}\n";
+        Assert.Contains("Import complete: 1 added", await Import(client, csv));
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var member = await db.PodMembers.Include(x => x.Pod).SingleAsync(x => x.Person!.DisplayName == "Whitespace " + key);
+        Assert.Equal(name, member.Pod!.Name);
+        Assert.Equal(percent, member.MembershipPercent);
+    }
+
+    [Fact]
+    public async Task Export_derives_distinct_ownership_from_active_pods_and_round_trips_read_only_columns()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.GetAsync("/Admin/People");
+        var key = Guid.NewGuid().ToString("N");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sample = await db.People.FirstAsync();
+        var person = new Person { DisplayName = "Ownership " + key, BusinessUnitId = sample.BusinessUnitId, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, VendorId = sample.VendorId, Location = sample.Location };
+        var platform = new Platform { Name = "Shared platform " + key };
+        var app = new SoftwareApplication { Name = "Shared app " + key, Platform = platform };
+        var hiddenPlatform = new Platform { Name = "Inactive pod platform " + key };
+        var hiddenApp = new SoftwareApplication { Name = "Inactive pod app " + key };
+        db.Pods.AddRange(
+            new Pod { Name = "First " + key, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person }], Platforms = [new() { Platform = platform }], Applications = [new() { SoftwareApplication = app }] },
+            new Pod { Name = "Second " + key, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person }], Platforms = [new() { Platform = platform }], Applications = [new() { SoftwareApplication = app }] },
+            new Pod { Name = "Inactive " + key, IsActive = false, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person }], Platforms = [new() { Platform = hiddenPlatform }], Applications = [new() { SoftwareApplication = hiddenApp }] });
+        await db.SaveChangesAsync();
+        var csv = await client.GetStringAsync("/Admin/People/Export");
+        Assert.Contains(",Pods,Platforms,Applications", csv);
+        Assert.Contains(",Pods,Platforms,Applications", await client.GetStringAsync("/Admin/People/Template"));
+        var row = csv.Split('\n').Single(x => x.StartsWith(person.DisplayName + ",", StringComparison.Ordinal));
+        Assert.EndsWith($",{platform.Name},{app.Name}", row.TrimEnd('\r'));
+        Assert.DoesNotContain(hiddenPlatform.Name, row);
+        Assert.DoesNotContain(hiddenApp.Name, row);
+        Assert.Contains("Import complete:", await Import(client, csv));
+        Assert.Equal(3, await db.PodMembers.CountAsync(x => x.PersonId == person.Id));
+        var ignored = $"{Header},Platforms,Applications\nIgnored {key},,Software Engineer,Boarding,Mid,Onshore,Internal,Not created platform,Not created application\n";
+        Assert.Contains("Import complete: 1 added", await Import(client, ignored));
+        Assert.False(await db.Platforms.AnyAsync(x => x.Name == "Not created platform"));
+        Assert.False(await db.Applications.AnyAsync(x => x.Name == "Not created application"));
+    }
+
     [Fact]
     public async Task Import_creates_and_reuses_pods_case_insensitively_with_memberships_audits_and_summary()
     {

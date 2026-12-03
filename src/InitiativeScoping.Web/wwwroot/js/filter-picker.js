@@ -6,7 +6,7 @@ document.querySelectorAll('[data-filter-picker]').forEach(picker => {
         const text = query.value.trim().toLocaleLowerCase();
         let shown = 0;
         rows.forEach(row => {
-            const matches = row.dataset.filterName.toLocaleLowerCase().includes(text);
+            const matches = row.dataset.filterExcluded !== 'true' && row.dataset.filterName.toLocaleLowerCase().includes(text);
             row.hidden = !matches;
             row.classList.toggle('d-none', !matches);
             if (matches) shown++;

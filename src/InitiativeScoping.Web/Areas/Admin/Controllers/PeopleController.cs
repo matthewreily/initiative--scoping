@@ -158,16 +158,25 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
 
     public async Task<IActionResult> Export(CancellationToken ct)
     {
-        var members = await db.PodMembers.Include(m => m.Pod).AsNoTracking().OrderBy(m => m.Pod!.Name).ToListAsync(ct);
+        var members = await db.PodMembers.Include(m => m.Pod).ThenInclude(p => p!.Platforms).ThenInclude(p => p.Platform)
+            .Include(m => m.Pod).ThenInclude(p => p!.Applications).ThenInclude(a => a.SoftwareApplication)
+            .AsSplitQuery().AsNoTracking().OrderBy(m => m.Pod!.Name).ToListAsync(ct);
         var invalidNames = members.Select(m => m.Pod!.Name).Where(n => n.IndexOfAny([';', ':']) >= 0).Distinct().ToArray();
         if (invalidNames.Length > 0)
             return RedirectWithError($"People CSV export blocked: pod names cannot contain ';' or ':'. Rename these pods before exporting: {string.Join(", ", invalidNames.Take(5))}{(invalidNames.Length > 5 ? $" (+{invalidNames.Length - 5} more)" : "")}.");
+        var activePods = members.Where(m => m.Pod!.IsActive).Select(m => m.Pod!).DistinctBy(p => p.Id).ToList();
+        var invalidCatalogNames = activePods.SelectMany(p => p.Platforms.Select(x => x.Platform!.Name).Concat(p.Applications.Select(x => x.SoftwareApplication!.Name)))
+            .Where(n => n.IndexOfAny([';', ':']) >= 0).Distinct().ToArray();
+        if (invalidCatalogNames.Length > 0)
+            return RedirectWithError("People CSV export blocked: platform/application names cannot contain ';' or ':'. Rename: " + string.Join(", ", invalidCatalogNames) + ".");
         var memberships = members.ToLookup(m => m.PersonId);
         var people = await db.People.Include(p => p.ResourceType).ThenInclude(t => t!.Discipline).Include(p => p.BusinessUnit).Include(p => p.Vendor).Include(p => p.ResourcingClass).Include(p => p.Seniority)
             .OrderBy(p => p.DisplayName).ToListAsync(ct);
         var rows = people.Select(p => new PeopleCsvRow(p.DisplayName, SplitIds(p.ExternalIds), p.ResourceType!.Name, p.BusinessUnit!.Name,
             p.Seniority!.Name, p.Location, p.ResourcingClass!, p.IsActive, p.Vendor?.Name, p.ResourceType.Discipline?.Name,
-            memberships[p.Id].Select(m => new PeopleCsvPod(m.Pod!.Name, m.MembershipPercent)).ToArray()));
+            memberships[p.Id].Select(m => new PeopleCsvPod(m.Pod!.Name, m.MembershipPercent)).ToArray(),
+            memberships[p.Id].Where(m => m.Pod!.IsActive).SelectMany(m => m.Pod!.Platforms).Select(x => x.Platform!.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray(),
+            memberships[p.Id].Where(m => m.Pod!.IsActive).SelectMany(m => m.Pod!.Applications).Select(x => x.SoftwareApplication!.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray()));
         return Csv(rows, "people.csv");
     }
 

@@ -25,14 +25,42 @@
     }
     </div>
     </fieldset>
-    <fieldset class="mb-3"><legend class="h6">Applications / Platforms</legend>
+    <fieldset class="mb-3"><legend class="h6">Platforms</legend>
+    @foreach (var platform in Model.Platforms)
+    {
+        <label class="d-block text-break"><input type="checkbox" name="PlatformIds" value="@platform.Id" checked="@Model.PlatformIds.Contains(platform.Id)" /> @platform.Name</label>
+    }
+    </fieldset>
+    <fieldset class="mb-3" data-filter-picker><legend class="h6">Applications</legend>
+    <p class="small">Active apps on the selected platforms, plus apps with no platform. Removing a platform removes its app links.</p>
+    <label for="application-filter" class="form-label">Filter applications by name</label>
+    <input id="application-filter" type="search" class="form-control mb-2" data-filter-query aria-controls="pod-applications" />
+    <p class="small text-muted" data-filter-status role="status" aria-live="polite"></p>
+    <div id="pod-applications">
     @foreach (var app in Model.Applications)
     {
-        <label class="d-block"><input type="checkbox" name="ApplicationIds" value="@app.Id" checked="@Model.ApplicationIds.Contains(app.Id)" /> @app.Name</label>
+        <label class="d-block text-break" data-filter-name="@app.Name" data-application-platform="@app.PlatformId"><input type="checkbox" name="ApplicationIds" value="@app.Id" checked="@Model.ApplicationIds.Contains(app.Id)" /> @app.Name</label>
     }
+    </div>
     </fieldset>
     <button type="submit" class="btn btn-primary">Save</button> <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
 </form>
 @section Scripts {
     <script src="~/js/filter-picker.js" asp-append-version="true"></script>
+    <script>
+        (() => {
+            const query = document.getElementById('application-filter');
+            function platformsChanged() {
+                const selected = Array.from(document.querySelectorAll('[name="PlatformIds"]:checked'), el => el.value);
+                document.querySelectorAll('[data-application-platform]').forEach(row => {
+                    const allowed = !row.dataset.applicationPlatform || selected.includes(row.dataset.applicationPlatform);
+                    row.dataset.filterExcluded = String(!allowed);
+                    row.querySelector('input').disabled = !allowed;
+                });
+                query.dispatchEvent(new Event('input'));
+            }
+            document.querySelectorAll('[name="PlatformIds"]').forEach(el => el.addEventListener('change', platformsChanged));
+            platformsChanged();
+        })();
+    </script>
 }

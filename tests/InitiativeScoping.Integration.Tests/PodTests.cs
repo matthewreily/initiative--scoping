@@ -12,6 +12,194 @@ namespace InitiativeScoping.Integration.Tests;
 public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
 {
     [Theory]
+    [InlineData("Platforms", ";")]
+    [InlineData("Platforms", ":")]
+    [InlineData("Applications", ";")]
+    [InlineData("Applications", ":")]
+    public async Task Ownership_catalog_editors_reject_csv_delimiters(string controller, string delimiter)
+    {
+        var client = Client();
+        var name = Guid.NewGuid().ToString("N");
+        var create = $"/Admin/{controller}/Create";
+        Assert.Contains("cannot contain", await (await Post(client, create, create, ("Name", name + delimiter))).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, create, create, ("Name", name), ("IsActive", "true"))).StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var id = controller == "Platforms" ? await db.Platforms.Where(x => x.Name == name).Select(x => x.Id).SingleAsync() : await db.Applications.Where(x => x.Name == name).Select(x => x.Id).SingleAsync();
+        var edit = $"/Admin/{controller}/Edit/{id}";
+        Assert.Contains("cannot contain", await (await Post(client, edit, edit, ("Name", name + delimiter))).Content.ReadAsStringAsync());
+        Assert.Contains(name, await client.GetStringAsync(edit));
+    }
+
+    [Fact]
+    public async Task Read_only_directory_is_available_to_viewers_but_edit_links_are_admin_only()
+    {
+        await using var viewer = new ViewerOnlyFactory();
+        var client = viewer.CreateClient();
+        using (var scope = viewer.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var sample = await db.Pods.Include(x => x.Members).FirstAsync();
+            sample.Members.First().MembershipPercent = 33.33m;
+            db.Pods.Add(new Pod { Name = "Hidden inactive directory pod", IsActive = false, BusinessUnitId = sample.BusinessUnitId });
+            await db.SaveChangesAsync();
+        }
+        var response = await client.GetAsync("/Pods");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("33.33%", html);
+        Assert.Contains("Integration Platform", html);
+        Assert.Contains("Customer Portal", html);
+        Assert.DoesNotContain("Hidden inactive directory pod", html);
+        Assert.DoesNotContain("/Admin/Pods/Edit/", html);
+        var admin = Client();
+        Assert.Contains("/Admin/Pods/Edit/", await admin.GetStringAsync("/Pods"));
+    }
+
+    [Fact]
+    public async Task Platform_catalog_validates_lists_applications_and_audits_changes()
+    {
+        var client = Client();
+        var name = "Platform " + Guid.NewGuid().ToString("N");
+        var create = "/Admin/Platforms/Create";
+        Assert.Contains("required", await (await Post(client, create, create, ("Name", ""))).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, create, create, ("Name", name), ("Description", "Shared services"), ("IsActive", "true"))).StatusCode);
+        Assert.Contains("already exists", await (await Post(client, create, create, ("Name", name.ToLowerInvariant()))).Content.ReadAsStringAsync());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var platform = await db.Platforms.SingleAsync(x => x.Name == name);
+        Assert.Equal("Shared services", platform.Description);
+        Assert.True(await db.AuditEvents.AnyAsync(x => x.Entity == nameof(Platform) && x.EntityId == platform.Id.ToString()));
+        var app = new SoftwareApplication { Name = name + " app", PlatformId = platform.Id };
+        db.Applications.Add(app);
+        await db.SaveChangesAsync();
+        Assert.Contains(app.Name, await client.GetStringAsync("/Admin/Platforms"));
+        await Post(client, "/Admin/Platforms", $"/Admin/Platforms/Delete/{platform.Id}");
+        Assert.True(await db.Platforms.AnyAsync(x => x.Id == platform.Id));
+        var edit = $"/Admin/Platforms/Edit/{platform.Id}";
+        await Post(client, edit, edit, ("Name", name + " updated"), ("Description", "Revised"), ("IsActive", "false"));
+        await db.Entry(platform).ReloadAsync();
+        Assert.False(platform.IsActive);
+        Assert.Equal("Revised", platform.Description);
+        db.Applications.Remove(app);
+        await db.SaveChangesAsync();
+        await Post(client, "/Admin/Platforms", $"/Admin/Platforms/Delete/{platform.Id}");
+        Assert.False(await db.Platforms.AnyAsync(x => x.Id == platform.Id));
+    }
+
+    [Fact]
+    public async Task Pod_platform_rule_rejects_forged_apps_and_audits_each_consistency_removal()
+    {
+        var client = Client();
+        await client.GetAsync("/");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var prefix = Guid.NewGuid().ToString("N");
+        var p = new Platform { Name = prefix + " platform" };
+        var other = new Platform { Name = prefix + " other" };
+        var app = new SoftwareApplication { Name = prefix + " app", Platform = p };
+        var free = new SoftwareApplication { Name = prefix + " free" };
+        var inactive = new SoftwareApplication { Name = prefix + " inactive", IsActive = false };
+        var pod = new Pod { Name = prefix + " pod", BusinessUnitId = (await db.BusinessUnits.FirstAsync()).Id };
+        db.AddRange(app, free, inactive, other, pod);
+        await db.SaveChangesAsync();
+        var page = $"/Admin/Pods/Edit/{pod.Id}";
+        async Task<HttpResponseMessage> Save(params (string Key, string Value)[] fields) => await Post(client, page, page,
+            new[] { ("Name", pod.Name), ("BusinessUnitId", pod.BusinessUnitId.ToString()), ("IsActive", "true") }.Concat(fields).ToArray());
+        var invalid = await Save(("ApplicationIds", app.Id.ToString()));
+        Assert.Contains("belonging to a selected platform", await invalid.Content.ReadAsStringAsync());
+        Assert.False(await db.PodApplications.AnyAsync(x => x.PodId == pod.Id));
+        Assert.Contains("Choose active applications", await (await Save(("ApplicationIds", inactive.Id.ToString()))).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await Save(("PlatformIds", p.Id.ToString()), ("ApplicationIds", app.Id.ToString()), ("ApplicationIds", free.Id.ToString()))).StatusCode);
+        Assert.Equal(2, await db.PodApplications.CountAsync(x => x.PodId == pod.Id));
+        await Save(("ApplicationIds", app.Id.ToString()), ("ApplicationIds", free.Id.ToString()));
+        Assert.Contains("Removed pod-app links", await client.GetStringAsync("/Admin/Pods"));
+        Assert.False(await db.PodApplications.AnyAsync(x => x.PodId == pod.Id && x.ApplicationId == app.Id));
+        Assert.True(await db.PodApplications.AnyAsync(x => x.PodId == pod.Id && x.ApplicationId == free.Id));
+        Assert.True(await db.AuditEvents.AnyAsync(x => x.EntityId == pod.Id.ToString() && x.DiffJson!.Contains("Platform removed from pod")));
+        await Save(("PlatformIds", p.Id.ToString()), ("ApplicationIds", app.Id.ToString()), ("ApplicationIds", free.Id.ToString()));
+        var appPage = $"/Admin/Applications/Edit/{app.Id}";
+        Assert.Contains("Choose an active platform", await (await Post(client, appPage, appPage, ("Name", app.Name), ("PlatformId", "2147483647"))).Content.ReadAsStringAsync());
+        await Post(client, appPage, appPage, ("Name", app.Name), ("IsActive", "true"), ("PlatformId", other.Id.ToString()));
+        var message = await client.GetStringAsync("/Admin/Applications");
+        Assert.Contains("Removed pod-app links", message);
+        Assert.Contains(pod.Name, message);
+        Assert.False(await db.PodApplications.AnyAsync(x => x.PodId == pod.Id && x.ApplicationId == app.Id));
+        Assert.True(await db.AuditEvents.AnyAsync(x => x.EntityId == pod.Id.ToString() && x.DiffJson!.Contains("Application platform changed")));
+        Assert.True(await db.PodApplications.AnyAsync(x => x.PodId == pod.Id && x.ApplicationId == free.Id));
+    }
+
+    [Fact]
+    public async Task Initiative_suggestions_match_either_tag_and_clear_both_sets()
+    {
+        var client = Client();
+        await client.GetAsync("/");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var key = Guid.NewGuid().ToString("N");
+        var platform = new Platform { Name = "Cloud " + key };
+        var app = new SoftwareApplication { Name = "Portal " + key };
+        var bu = (await db.BusinessUnits.FirstAsync()).Id;
+        var appPod = new Pod { Name = "App pod " + key, BusinessUnitId = bu, Applications = [new() { SoftwareApplication = app }] };
+        var platformPod = new Pod { Name = "Platform pod " + key, BusinessUnitId = bu, Platforms = [new() { Platform = platform }] };
+        var inactive = new Pod { Name = "Retired " + key, BusinessUnitId = bu, IsActive = false, Platforms = [new() { Platform = platform }] };
+        var initiative = new Initiative { Name = key, CreatedBy = "dev-user", BusinessUnitId = bu };
+        db.AddRange(appPod, platformPod, inactive, initiative);
+        await db.SaveChangesAsync();
+        var page = $"/Initiatives/DevelopmentPods/{initiative.Id}";
+        var action = $"/Initiatives/UpdateApplications/{initiative.Id}";
+        await Post(client, page, action, ("applicationIds", app.Id.ToString()), ("platformIds", platform.Id.ToString()));
+        var html = await client.GetStringAsync(page);
+        Assert.Contains("Application: " + app.Name, html);
+        Assert.Contains("Platform: " + platform.Name, html);
+        Assert.DoesNotContain(inactive.Name, html);
+        Assert.Single(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
+        await Post(client, page, action, ("platformIds", "2147483647"));
+        Assert.Single(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
+        await Post(client, page, action);
+        Assert.Empty(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
+        Assert.Empty(await db.InitiativeApplications.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
+        Assert.Contains("No active pods own", await client.GetStringAsync(page));
+    }
+
+    [Fact]
+    public async Task Initiative_inactive_tags_are_visible_preserved_and_explicitly_removable()
+    {
+        var client = Client();
+        await client.GetAsync("/");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var platform = new Platform { Name = "Retired platform " + Guid.NewGuid(), IsActive = false };
+        var app = new SoftwareApplication { Name = "Retired app " + Guid.NewGuid(), IsActive = false };
+        var other = new SoftwareApplication { Name = "Unassigned retired app " + Guid.NewGuid(), IsActive = false };
+        var initiative = new Initiative { Name = "Inactive tags", CreatedBy = "dev-user", BusinessUnitId = (await db.BusinessUnits.FirstAsync()).Id };
+        db.AddRange(platform, app, other, initiative);
+        await db.SaveChangesAsync();
+        db.AddRange(new InitiativeApplication { InitiativeId = initiative.Id, ApplicationId = app.Id }, new InitiativePlatform { InitiativeId = initiative.Id, PlatformId = platform.Id });
+        await db.SaveChangesAsync();
+        var page = $"/Initiatives/DevelopmentPods/{initiative.Id}";
+        var action = $"/Initiatives/UpdateApplications/{initiative.Id}";
+        var html = await client.GetStringAsync(page);
+        Assert.Contains(app.Name, html);
+        Assert.Contains(platform.Name, html);
+        Assert.Contains("(inactive)", html);
+        Assert.DoesNotContain(other.Name, html);
+        Assert.Contains($"name=\"offeredInactiveApplicationIds\" value=\"{app.Id}\"", html);
+        Assert.Contains($"name=\"offeredInactivePlatformIds\" value=\"{platform.Id}\"", html);
+        await Post(client, page, action);
+        Assert.True(await db.InitiativeApplications.AnyAsync(x => x.InitiativeId == initiative.Id));
+        Assert.True(await db.InitiativePlatforms.AnyAsync(x => x.InitiativeId == initiative.Id));
+        await Post(client, page, action, ("applicationIds", other.Id.ToString()));
+        Assert.False(await db.InitiativeApplications.AnyAsync(x => x.InitiativeId == initiative.Id && x.ApplicationId == other.Id));
+        await Post(client, page, action, ("applicationIds", app.Id.ToString()), ("platformIds", platform.Id.ToString()), ("offeredInactiveApplicationIds", app.Id.ToString()), ("offeredInactivePlatformIds", platform.Id.ToString()));
+        Assert.True(await db.InitiativeApplications.AnyAsync(x => x.InitiativeId == initiative.Id));
+        Assert.True(await db.InitiativePlatforms.AnyAsync(x => x.InitiativeId == initiative.Id));
+        await Post(client, page, action, ("offeredInactiveApplicationIds", app.Id.ToString()), ("offeredInactivePlatformIds", platform.Id.ToString()));
+        Assert.False(await db.InitiativeApplications.AnyAsync(x => x.InitiativeId == initiative.Id));
+        Assert.False(await db.InitiativePlatforms.AnyAsync(x => x.InitiativeId == initiative.Id));
+    }
+
+    [Theory]
     [InlineData(nameof(InitiativeAllocation.AllocationPercent), nameof(InitiativeAllocation.PodWrittenAllocationPercent), 6)]
     [InlineData(nameof(InitiativeAllocation.EstimatedHours), nameof(InitiativeAllocation.PodWrittenEstimatedHours), 18)]
     public void Pod_write_snapshot_precision_matches_live_value(string live, string snapshot, int precision)
@@ -136,28 +324,28 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
     public async Task Admin_catalogs_validate_names_and_audit_membership_and_app_changes()
     {
         var client = Client();
-        foreach (var page in new[] { "/Admin/ApplicationPlatforms", "/Admin/Pods", "/Admin/Pods/Create" })
+        foreach (var page in new[] { "/Admin/Applications", "/Admin/Pods", "/Admin/Pods/Create" })
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(page)).StatusCode);
         var name = "App " + Guid.NewGuid().ToString("N");
-        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, "/Admin/ApplicationPlatforms/Create", "/Admin/ApplicationPlatforms/Create", ("Name", name), ("IsActive", "true"))).StatusCode);
-        var duplicate = await Post(client, "/Admin/ApplicationPlatforms/Create", "/Admin/ApplicationPlatforms/Create", ("Name", name.ToLowerInvariant()));
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, "/Admin/Applications/Create", "/Admin/Applications/Create", ("Name", name), ("IsActive", "true"))).StatusCode);
+        var duplicate = await Post(client, "/Admin/Applications/Create", "/Admin/Applications/Create", ("Name", name.ToLowerInvariant()));
         Assert.Contains("already exists", await duplicate.Content.ReadAsStringAsync());
-        Assert.Contains("required", await (await Post(client, "/Admin/ApplicationPlatforms/Create", "/Admin/ApplicationPlatforms/Create", ("Name", ""))).Content.ReadAsStringAsync());
+        Assert.Contains("required", await (await Post(client, "/Admin/Applications/Create", "/Admin/Applications/Create", ("Name", ""))).Content.ReadAsStringAsync());
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var app = await db.ApplicationPlatforms.SingleAsync(a => a.Name == name);
+        var app = await db.Applications.SingleAsync(a => a.Name == name);
         var person = await db.People.FirstAsync(p => p.IsActive);
         var podName = "Pod " + Guid.NewGuid().ToString("N");
         Assert.Equal(HttpStatusCode.Redirect, (await Post(client, "/Admin/Pods/Create", "/Admin/Pods/Create", ("Name", podName), ("BusinessUnitId", person.BusinessUnitId.ToString()), ("IsActive", "true"), ("PersonIds", person.Id.ToString()), ("ApplicationIds", app.Id.ToString()))).StatusCode);
         var pod = await db.Pods.SingleAsync(p => p.Name == podName);
         Assert.True(await db.PodMembers.AnyAsync(m => m.PodId == pod.Id && m.PersonId == person.Id));
-        Assert.True(await db.PodApplications.AnyAsync(a => a.PodId == pod.Id && a.ApplicationPlatformId == app.Id));
+        Assert.True(await db.PodApplications.AnyAsync(a => a.PodId == pod.Id && a.ApplicationId == app.Id));
         Assert.Contains("PersonIds", (await db.AuditEvents.SingleAsync(a => a.Entity == nameof(Pod) && a.EntityId == pod.Id.ToString())).DiffJson);
         Assert.Equal(HttpStatusCode.Redirect, (await Post(client, $"/Admin/Pods/Edit/{pod.Id}", $"/Admin/Pods/Edit/{pod.Id}", ("Name", podName), ("BusinessUnitId", person.BusinessUnitId.ToString()), ("IsActive", "true"))).StatusCode);
         Assert.False(await db.PodMembers.AnyAsync(m => m.PodId == pod.Id));
         Assert.False(await db.PodApplications.AnyAsync(a => a.PodId == pod.Id));
         Assert.Equal(HttpStatusCode.Redirect, (await Post(client, "/Admin/Pods", $"/Admin/Pods/Delete/{pod.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, "/Admin/ApplicationPlatforms", $"/Admin/ApplicationPlatforms/Delete/{app.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, "/Admin/Applications", $"/Admin/Applications/Delete/{app.Id}")).StatusCode);
     }
 
     [Theory]
@@ -206,8 +394,8 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
             Person Person(string name, string? location = null) => new() { DisplayName = name, BusinessUnitId = bu.Id, ResourceTypeId = rate.ResourceTypeId, SeniorityId = rate.SeniorityId, Location = location ?? rate.Location, ResourcingClassId = rate.ResourcingClassId };
             var member = Person("Pod member"); var joiner = Person("Pod joiner"); var missing = Person("Unpriced member", "Unpriced location");
             db.People.Add(joiner);
-            var app = new ApplicationPlatform { Name = "Tagged " + Guid.NewGuid().ToString("N") };
-            var pod = new Pod { Name = "Assign " + Guid.NewGuid().ToString("N"), BusinessUnitId = bu.Id, Members = [new() { Person = member }, new() { Person = missing }], Applications = [new() { ApplicationPlatform = app }] };
+            var app = new SoftwareApplication { Name = "Tagged " + Guid.NewGuid().ToString("N") };
+            var pod = new Pod { Name = "Assign " + Guid.NewGuid().ToString("N"), BusinessUnitId = bu.Id, Members = [new() { Person = member }, new() { Person = missing }], Applications = [new() { SoftwareApplication = app }] };
             db.Pods.Add(pod);
             var initiative = new Initiative { Name = "Pod initiative", CreatedBy = "dev-user", BusinessUnit = new BusinessUnit { Name = "Other " + Guid.NewGuid().ToString("N") }, TargetStart = rate.RateCard!.EffectiveStart, Phases = [new Phase { Name = "Build", PlannedStart = rate.RateCard.EffectiveStart, PlannedEnd = rate.RateCard.EffectiveStart.AddDays(20) }] };
             db.Initiatives.Add(initiative);
@@ -275,7 +463,9 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         await using var viewer = new ViewerOnlyFactory();
         var client = viewer.CreateClient();
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/Admin/Pods")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/Admin/ApplicationPlatforms")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/Admin/Applications")).StatusCode);
+        foreach (var page in new[] { "/Admin/Platforms", "/Admin/Platforms/Create", "/Admin/Platforms/Edit/1", "/Admin/Applications/Create", "/Admin/Applications/Edit/1" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(page)).StatusCode);
         int id;
         using (var scope = viewer.Services.CreateScope())
         {

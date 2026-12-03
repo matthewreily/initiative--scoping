@@ -35,8 +35,8 @@
                         aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
+                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between flex-wrap min-w-0">
+                    <ul class="navbar-nav flex-grow-1 flex-wrap">
                         <li class="nav-item">
                             <a class="@NavCls("", "Home")" data-shortcut="g h" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
                         </li>
@@ -49,6 +49,7 @@
                         <li class="nav-item">
                             <a class="@NavCls("", "Capacity")" data-shortcut="g y" asp-area="" asp-controller="Capacity" asp-action="Index" data-tour="welcome:4" data-tour-title="Capacity" data-tour-text="Planned hours per resource type and month across every initiative, compared with the roster – over-allocation shows in red.">Capacity</a>
                         </li>
+                        <li class="nav-item"><a class="@NavCls("", "Pods")" asp-area="" asp-controller="Pods" asp-action="Index">Pods</a></li>
                         @if (User.IsInRole(InitiativeScoping.Application.AppRoles.Admin))
                         {
                             <li class="nav-item">

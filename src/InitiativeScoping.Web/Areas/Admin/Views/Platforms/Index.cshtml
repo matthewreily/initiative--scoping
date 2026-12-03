@@ -1,0 +1,19 @@
+@model List<Platform>
+@{ ViewData["Title"] = "Platforms"; }
+<h2 class="h4">Platforms</h2>
+<p><a asp-action="Create" class="btn btn-primary">Create</a></p>
+<div class="row g-3">
+@foreach (var item in Model)
+{
+    <div class="col-12 col-md-6 col-xl-4"><div class="card h-100 text-break"><div class="card-body">
+        <h3 class="h5">@item.Name</h3>
+        <p>@(item.IsActive ? "Active" : "Inactive")</p>
+        <p>@item.Description</p>
+        <h4 class="h6">Applications</h4>
+        @if (item.Applications.Count == 0) { <p class="text-muted">No applications.</p> }
+        <ul>@foreach (var app in item.Applications.OrderBy(x => x.Name)) { <li><a asp-controller="Applications" asp-action="Edit" asp-route-id="@app.Id">@app.Name</a> @if (!app.IsActive) { <span>(inactive)</span> }</li> }</ul>
+        <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-secondary btn-sm">Edit</a>
+        <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline"><button class="btn btn-outline-danger btn-sm" type="submit">Delete</button></form>
+    </div></div></div>
+}
+</div>
