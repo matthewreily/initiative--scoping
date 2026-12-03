@@ -1,6 +1,7 @@
 using System.Globalization;
 using CsvHelper;
 using CsvHelper.Configuration;
+using InitiativeScoping.Application.Exports;
 using InitiativeScoping.Application.RateCards;
 using InitiativeScoping.Domain.Entities;
 
@@ -76,7 +77,7 @@ public static class PeopleCsv
 
         while (csv.Read())
         {
-            string? Field(string field) => RestoreSpreadsheetText(csv.GetField(field));
+            string? Field(string field) => SpreadsheetCsvText.Restore(csv.GetField(field));
             var line = csv.Parser.Row;
             var name = Field("DisplayName") ?? string.Empty;
             var resourceType = (Field("ResourceType") ?? string.Empty).Trim();
@@ -190,11 +191,7 @@ public static class PeopleCsv
     public static void Write(TextWriter writer, IEnumerable<PeopleCsvRow> rows)
     {
         using var csv = new CsvWriter(writer, Config, leaveOpen: true);
-        void WriteField(string text)
-        {
-            var value = text.Trim(Config.WhiteSpaceChars);
-            csv.WriteField(IsUnsafeSpreadsheetText(value) ? "'" + value : value);
-        }
+        void WriteField(string text) => csv.WriteField(SpreadsheetCsvText.Escape(text, Config.WhiteSpaceChars));
         foreach (var h in Headers)
         {
             csv.WriteField(h);
@@ -219,12 +216,6 @@ public static class PeopleCsv
         }
         csv.Flush();
     }
-
-    private static bool IsUnsafeSpreadsheetText(string value) =>
-        value is ['=' or '+' or '-' or '@' or '\t' or '\r' or '\n' or '\'', ..];
-
-    private static string? RestoreSpreadsheetText(string? value) =>
-        value is ['\'', ..] && IsUnsafeSpreadsheetText(value[1..]) ? value[1..] : value;
 
     private static string NormalizeHeader(string header) => header.Replace(" ", string.Empty).ToLowerInvariant() switch
     {

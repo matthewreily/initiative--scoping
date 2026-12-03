@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Net;
+using System.Text;
+using CsvHelper;
 using InitiativeScoping.Domain.Entities;
 using InitiativeScoping.Infrastructure.Persistence;
 using InitiativeScoping.Web.Controllers;
@@ -127,6 +130,105 @@ public class PodReportsTests
                 Assert.DoesNotContain("Reports Alpha", html);
             }
         }
+    }
+
+    [Fact]
+    public async Task Viewer_CSV_has_deterministic_dynamic_headers_rows_active_counts_and_application_labels()
+    {
+        await using var factory = new ViewerOnlyFactory();
+        var client = factory.CreateClient();
+        await Seed(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pod = await db.Pods.SingleAsync(p => p.Name == "Reports Alpha");
+            var platform = new Platform { Name = "A report platform" };
+            pod.Platforms.Add(new() { Platform = platform });
+            pod.Applications.Add(new() { SoftwareApplication = new() { Name = "A portal", Platform = platform } });
+            await db.SaveChangesAsync();
+        }
+        var response = await client.GetAsync("/Pods/ReportCsv?filter=REPORTS");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/csv", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("pods-condensed.csv", response.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.False(bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf }));
+        var records = ReadCsv(Encoding.UTF8.GetString(bytes));
+        Assert.Equal(new[] { "Pod", "Business unit", "Active members", "Type: Report designer", "Type: Report engineer",
+            "Class: Report employee", "Class: Report partner", "Platforms", "Applications" }, records[0]);
+        Assert.Equal(3, records.Count);
+        Assert.Equal(new[] { "Reports Alpha", "Report BU A", "3", "1", "2", "2", "1", "A report platform;Report platform",
+            "A portal (A report platform);Report portal (Report platform);Report standalone" }, records[1]);
+        Assert.Equal(new[] { "Reports Beta", "Report BU B", "0", "0", "0", "0", "0", "", "" }, records[2]);
+        Assert.Equal(bytes, await client.GetByteArrayAsync("/Pods/ReportCsv?filter=REPORTS"));
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/Pods/Report?filter=REPORTS"));
+        Assert.Contains("Download CSV", html);
+        Assert.Contains("/Pods/ReportCsv?filter=REPORTS", html);
+    }
+
+    [Theory]
+    [InlineData("reports alpha", "Reports Alpha", 9)]
+    [InlineData("REPORT BU B", "Reports Beta", 5)]
+    [InlineData("équipe delivery", "Équipe Delivery", 5)]
+    [InlineData("équipe services", "Équipe Delivery", 5)]
+    [InlineData("missing-report", null, 5)]
+    [InlineData("<script>%_", null, 5)]
+    public async Task CSV_filters_name_or_BU_and_only_includes_dimensions_in_the_result(string filter, string? expectedPod, int columns)
+    {
+        await using var factory = new ViewerOnlyFactory();
+        var client = factory.CreateClient();
+        await Seed(factory);
+        var records = ReadCsv(await client.GetStringAsync("/Pods/ReportCsv?filter=" + Uri.EscapeDataString(filter)));
+        Assert.Equal(columns, records[0].Length);
+        Assert.Equal(expectedPod is null ? 1 : 2, records.Count);
+        if (expectedPod is not null) Assert.Equal(expectedPod, records[1][0]);
+        if (columns == 5) Assert.Equal(new[] { "Pod", "Business unit", "Active members", "Platforms", "Applications" }, records[0]);
+    }
+
+    [Theory]
+    [InlineData("=SUM(1,2)")]
+    [InlineData("  =SUM(1,2)")]
+    [InlineData("  \t=1+1")]
+    [InlineData("+ops")]
+    [InlineData("-ops")]
+    [InlineData("@ops")]
+    [InlineData("\tText")]
+    [InlineData("\rText")]
+    [InlineData("\nText")]
+    [InlineData("'literal")]
+    [InlineData("\"quoted, name\"")]
+    public async Task CSV_neutralizes_legacy_formula_cells_and_quotes_text_correctly(string text)
+    {
+        await using var factory = new ViewerOnlyFactory();
+        var client = factory.CreateClient();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var platform = new Platform { Name = text };
+            db.Pods.Add(new Pod
+            {
+                Name = text, BusinessUnit = new() { Name = text },
+                Platforms = [new() { Platform = platform }],
+                Applications = [new() { SoftwareApplication = new() { Name = text, Platform = platform } }]
+            });
+            await db.SaveChangesAsync();
+        }
+        var records = ReadCsv(await client.GetStringAsync("/Pods/ReportCsv"));
+        var trimmed = text.Trim(' ');
+        var prefix = trimmed.StartsWith('"') ? "" : "'";
+        var row = Assert.Single(records.Skip(1).Where(r => r[0] == prefix + trimmed));
+        Assert.Equal(prefix + trimmed, row[1]);
+        Assert.Equal(prefix + trimmed, row[^2]);
+        Assert.Equal(prefix + $"{trimmed} ({text})", row[^1]);
+    }
+
+    private static List<string[]> ReadCsv(string text)
+    {
+        using var csv = new CsvReader(new StringReader(text), CultureInfo.InvariantCulture);
+        var rows = new List<string[]>();
+        while (csv.Read()) rows.Add(csv.Parser.Record!.ToArray());
+        return rows;
     }
 
     private static async Task Seed(ViewerOnlyFactory factory)

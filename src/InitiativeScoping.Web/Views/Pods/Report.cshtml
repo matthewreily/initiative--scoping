@@ -4,6 +4,7 @@
     <h1 class="h3 me-auto mb-0">Condensed pod report</h1>
     <a asp-action="Index" asp-route-filter="@Model.Filter" class="btn btn-outline-secondary">Pods directory</a>
     <a asp-action="ReportPdf" asp-route-filter="@Model.Filter" class="btn btn-outline-primary">Download PDF</a>
+    <a asp-action="ReportCsv" asp-route-filter="@Model.Filter" class="btn btn-outline-primary">Download CSV</a>
 </div>
 <p>Member totals and counts include active people only. Each person counts once, regardless of membership percentage.</p>
 <partial name="_Filters" model="Model" />

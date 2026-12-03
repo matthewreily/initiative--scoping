@@ -21,6 +21,9 @@ public class PodsController(AppDbContext db) : Controller
     public async Task<IActionResult> ReportPdf(string? filter, CancellationToken ct) =>
         File(PodReportPdf.Create(await Load(filter, ct), condensed: true), "application/pdf", "pods-condensed.pdf");
 
+    public async Task<IActionResult> ReportCsv(string? filter, CancellationToken ct) =>
+        File(PodReportCsv.Create(await Load(filter, ct)), "text/csv", "pods-condensed.csv");
+
     private async Task<PodReportsModel> Load(string? filter, CancellationToken ct)
     {
         filter = filter?.Trim() ?? string.Empty;
