@@ -9,6 +9,35 @@ public class PeopleCsvTests
     private const string Row = "Pat,PAT,Software Engineer,Boarding,Mid,Onshore,Internal";
 
     [Theory]
+    [InlineData("=1+1")]
+    [InlineData("+1+1")]
+    [InlineData("-1+1")]
+    [InlineData("@SUM(1)")]
+    [InlineData("  =1+1")]
+    [InlineData("\tText")]
+    [InlineData("\rText")]
+    [InlineData("\nText")]
+    public void Writer_blocks_unsafe_text_in_every_exported_field_before_writing(string unsafeText)
+    {
+        var row = new PeopleCsvRow("Pat", [], "Engineer", "Boarding", "Mid", "Onshore", TestClasses.Internal, true);
+        PeopleCsvRow[] unsafeRows = [
+            row with { DisplayName = unsafeText }, row with { ExternalIds = ["Safe", unsafeText] },
+            row with { ResourceType = unsafeText }, row with { BusinessUnit = unsafeText },
+            row with { Seniority = unsafeText }, row with { Location = unsafeText },
+            row with { ResourcingClass = new() { Name = unsafeText } },
+            row with { Vendor = unsafeText }, row with { Discipline = unsafeText },
+            row with { Pods = [new("Safe"), new(unsafeText, 40)] },
+            row with { Platforms = ["Safe", unsafeText] }, row with { Applications = ["Safe", unsafeText] }
+        ];
+        foreach (var unsafeRow in unsafeRows)
+        {
+            using var writer = new StringWriter();
+            Assert.Throws<InvalidDataException>(() => PeopleCsv.Write(writer, [row, unsafeRow]));
+            Assert.Empty(writer.ToString());
+        }
+    }
+
+    [Theory]
     [InlineData("Pods")]
     [InlineData("Pod")]
     [InlineData("Development Pod")]

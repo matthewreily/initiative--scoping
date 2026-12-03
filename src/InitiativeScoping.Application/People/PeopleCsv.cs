@@ -143,6 +143,11 @@ public static class PeopleCsv
             var pods = new List<PeopleCsvPod>();
             var podCell = hasPods ? csv.GetField("Pods") : null;
             var invalidPods = false;
+            if (podCell?.IndexOfAny(['\t', '\r', '\n']) >= 0)
+            {
+                errors.Add(new PeopleCsvError(line, "Invalid Pods entry: pod names cannot contain tab or newline characters."));
+                continue;
+            }
             if (!string.IsNullOrWhiteSpace(podCell))
             {
                 foreach (var entry in podCell.Split(';', StringSplitOptions.TrimEntries))
@@ -150,10 +155,10 @@ public static class PeopleCsv
                     var parts = entry.Split(':', StringSplitOptions.TrimEntries);
                     decimal? percent = null;
                     var value = 100m;
-                    if (parts.Length > 2 || string.IsNullOrWhiteSpace(parts[0]) || parts[0].Length > 200
+                    if (parts.Length > 2 || string.IsNullOrWhiteSpace(parts[0]) || parts[0].Length > 200 || IsUnsafeSpreadsheetText(parts[0])
                         || (parts.Length == 2 && (!decimal.TryParse(parts[1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) || value < 1 || value > 100)))
                     {
-                        errors.Add(new PeopleCsvError(line, $"Invalid Pods entry '{entry}': use Name or Name:NN (membership % 1–100; pod name at most 200 characters)."));
+                        errors.Add(new PeopleCsvError(line, $"Invalid Pods entry '{entry}': use Name or Name:NN (membership % 1–100; pod name at most 200 characters, not starting with =, +, - or @)."));
                         invalidPods = true;
                         break;
                     }
@@ -188,13 +193,21 @@ public static class PeopleCsv
 
     public static void Write(TextWriter writer, IEnumerable<PeopleCsvRow> rows)
     {
+        var exportRows = rows.ToArray();
+        foreach (var r in exportRows)
+        {
+            var text = new[] { r.DisplayName, r.ResourceType, r.BusinessUnit, r.Seniority, r.Location, r.ResourcingClass.Name, r.Vendor ?? string.Empty, r.Discipline ?? string.Empty }
+                .Concat(r.ExternalIds).Concat((r.Pods ?? []).Select(p => p.Name)).Concat(r.Platforms ?? []).Concat(r.Applications ?? []);
+            if (text.Any(IsUnsafeSpreadsheetText))
+                throw new InvalidDataException($"People CSV export blocked: '{r.DisplayName}' has text starting with =, +, - or @, or containing tab/newline characters. Rename unsafe values before exporting.");
+        }
         using var csv = new CsvWriter(writer, Config, leaveOpen: true);
         foreach (var h in Headers)
         {
             csv.WriteField(h);
         }
         csv.NextRecord();
-        foreach (var r in rows)
+        foreach (var r in exportRows)
         {
             csv.WriteField(r.DisplayName);
             csv.WriteField(string.Join(";", r.ExternalIds));
@@ -213,6 +226,9 @@ public static class PeopleCsv
         }
         csv.Flush();
     }
+
+    public static bool IsUnsafeSpreadsheetText(string value) =>
+        value.IndexOfAny(['\t', '\r', '\n']) >= 0 || value.TrimStart() is ['=' or '+' or '-' or '@', ..];
 
     private static string NormalizeHeader(string header) => header.Replace(" ", string.Empty).ToLowerInvariant() switch
     {

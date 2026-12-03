@@ -16,6 +16,51 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
 {
     private const string Header = "DisplayName,ExternalIds,ResourceType,BusinessUnit,Seniority,Location,ResourcingClass";
 
+    [Theory]
+    [InlineData("Pod")]
+    [InlineData("Platform")]
+    [InlineData("Application")]
+    [InlineData("Person")]
+    [InlineData("ExternalIds")]
+    public async Task Export_blocks_legacy_formula_text_then_round_trips_after_renaming(string field)
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.GetAsync("/Admin/People");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sample = await db.People.FirstAsync();
+        var key = Guid.NewGuid().ToString("N");
+        var person = new Person { DisplayName = "Person " + key, BusinessUnitId = sample.BusinessUnitId, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, VendorId = sample.VendorId, Location = sample.Location };
+        var platform = new Platform { Name = "Platform " + key };
+        var app = new SoftwareApplication { Name = "App " + key };
+        var pod = new Pod { Name = "Pod " + key, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person, MembershipPercent = 37.5m }], Platforms = [new() { Platform = platform }], Applications = [new() { SoftwareApplication = app }] };
+        var unsafeText = "=1+1" + key;
+        switch (field)
+        {
+            case "Pod": pod.Name = unsafeText; break;
+            case "Platform": platform.Name = unsafeText; break;
+            case "Application": app.Name = unsafeText; break;
+            case "Person": person.DisplayName = unsafeText; break;
+            case "ExternalIds": person.ExternalIds = unsafeText; break;
+        }
+        db.Pods.Add(pod);
+        await db.SaveChangesAsync();
+        var blocked = await client.GetAsync("/Admin/People/Export");
+        Assert.Equal(HttpStatusCode.Redirect, blocked.StatusCode);
+        Assert.Null(blocked.Content.Headers.ContentDisposition);
+        Assert.Contains("People CSV export blocked", await client.GetStringAsync(blocked.Headers.Location!));
+        pod.Name = "Pod " + key;
+        platform.Name = "Platform " + key;
+        app.Name = "App " + key;
+        person.DisplayName = "Person " + key;
+        person.ExternalIds = "Safe-" + key;
+        await db.SaveChangesAsync();
+        var csv = await client.GetStringAsync("/Admin/People/Export");
+        Assert.DoesNotContain(unsafeText, csv);
+        Assert.Contains("Import complete:", await Import(client, csv));
+        Assert.Equal(37.5m, (await db.PodMembers.AsNoTracking().SingleAsync(x => x.PodId == pod.Id && x.PersonId == person.Id)).MembershipPercent);
+    }
+
     [Fact]
     public async Task Export_derives_distinct_ownership_from_active_pods_and_round_trips_read_only_columns()
     {
@@ -254,6 +299,13 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
 
     [Theory]
     [InlineData("Broken:0")]
+    [InlineData("=1+1")]
+    [InlineData("+1+1")]
+    [InlineData("-1+1")]
+    [InlineData("@SUM(1)")]
+    [InlineData("Safe; =1+1")]
+    [InlineData("\"\tUnsafe\"")]
+    [InlineData("\"\rUnsafe\"")]
     [InlineData("Broken:101")]
     [InlineData("Broken:invalid")]
     [InlineData(":40")]
