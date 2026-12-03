@@ -13,6 +13,14 @@ public class PeopleCsvTests
     [InlineData("+1+1")]
     [InlineData("-1+1")]
     [InlineData("@SUM(1)")]
+    [InlineData("  =1+1")]
+    [InlineData("  +1+1")]
+    [InlineData("  -1+1")]
+    [InlineData("  @SUM(1)")]
+    [InlineData("  \t=1+1")]
+    [InlineData("\t +1+1")]
+    [InlineData(" \t-1+1")]
+    [InlineData(" \t @SUM(1)")]
     [InlineData("'+ops")]
     [InlineData("'plain")]
     [InlineData("''x")]
@@ -39,7 +47,7 @@ public class PeopleCsvTests
             Assert.True(csv.Read());
             csv.ReadHeader();
             Assert.True(csv.Read());
-            Assert.Contains(csv.Parser.Record!, value => value.StartsWith("'" + unsafeText, StringComparison.Ordinal));
+            Assert.Contains(csv.Parser.Record!, value => value.StartsWith("'" + unsafeText.Trim(' '), StringComparison.Ordinal));
         }
     }
 

@@ -190,7 +190,11 @@ public static class PeopleCsv
     public static void Write(TextWriter writer, IEnumerable<PeopleCsvRow> rows)
     {
         using var csv = new CsvWriter(writer, Config, leaveOpen: true);
-        void WriteField(string text) => csv.WriteField(IsUnsafeSpreadsheetText(text) ? "'" + text : text);
+        void WriteField(string text)
+        {
+            var value = text.Trim(Config.WhiteSpaceChars);
+            csv.WriteField(IsUnsafeSpreadsheetText(value) ? "'" + value : value);
+        }
         foreach (var h in Headers)
         {
             csv.WriteField(h);
