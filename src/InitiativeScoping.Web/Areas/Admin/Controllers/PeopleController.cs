@@ -32,24 +32,12 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
             people = people.Where(p => p.DisplayName.ToLower().Contains(s) || (p.ExternalIds != null && p.ExternalIds.ToLower().Contains(s)));
         }
 
-        var query = people.Select(p => new
-        {
-            Person = p,
-            PodPercent = Math.Round(db.PodMembers.Where(m => m.PersonId == p.Id && m.Pod!.IsActive).Sum(m => (double?)m.MembershipPercent) ?? 0, 8)
-        });
-        query = podCoverage switch
-        {
-            "none" => query.Where(p => p.PodPercent == 0),
-            "under" => query.Where(p => p.PodPercent < 100),
-            "over" => query.Where(p => p.PodPercent > 100),
-            _ => query
-        };
+        var query = PeopleCoverageQuery.Apply(db, people, podCoverage);
         var total = await query.CountAsync(ct);
         page = Paging.ClampPage(page, total, pageSize);
         var items = await query
             .OrderBy(p => p.Person.DisplayName).ThenBy(p => p.Person.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(p => new PersonListItem { Person = p.Person, PodPercent = p.PodPercent, EntryCount = db.ActualEntries.Count(e => e.PersonId == p.Person.Id) })
             .ToListAsync(ct);
         return View(new PeopleIndexModel { Items = items, Search = search, PodCoverage = podCoverage, Total = total, Page = page, PageSize = pageSize });
     }

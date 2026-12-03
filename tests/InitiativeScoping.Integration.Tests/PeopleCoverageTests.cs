@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using InitiativeScoping.Domain.Entities;
 using InitiativeScoping.Infrastructure.Persistence;
+using InitiativeScoping.Web.Areas.Admin.Controllers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -9,6 +10,34 @@ namespace InitiativeScoping.Integration.Tests;
 
 public class PeopleCoverageTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
 {
+    [Theory]
+    [InlineData(true, "all")]
+    [InlineData(true, "none")]
+    [InlineData(true, "under")]
+    [InlineData(true, "over")]
+    [InlineData(false, "all")]
+    [InlineData(false, "none")]
+    [InlineData(false, "under")]
+    [InlineData(false, "over")]
+    public void Coverage_query_translates_totals_filters_and_paging_for_both_providers(bool postgres, string coverage)
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>();
+        if (postgres) options.UseNpgsql("Host=localhost;Database=translation");
+        else options.UseSqlite("Data Source=:memory:");
+        using var db = new AppDbContext(options.Options);
+        var query = PeopleCoverageQuery.Apply(db, db.People.Where(p => p.DisplayName.Contains("Coverage")), coverage);
+        var sql = query.OrderBy(p => p.Person.DisplayName).Skip(25).Take(25).ToQueryString();
+        Assert.Contains("sum(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("IsActive", sql);
+        Assert.Contains("LIMIT", sql);
+        if (coverage != "all") Assert.Contains(coverage == "none" ? " = " : coverage == "under" ? " < " : " > ", sql);
+        if (postgres)
+        {
+            Assert.DoesNotContain("round(", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("double precision", sql, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Theory]
     [InlineData("all", 63)]
     [InlineData("none", 3)]

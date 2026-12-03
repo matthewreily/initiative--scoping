@@ -61,7 +61,7 @@
                 {
                     <div class="small text-warning-emphasis">Under 100%</div>
                 }
-                else if (PodMembershipWarning.For(p.DisplayName, (decimal)item.PodPercent) is not null)
+                else if (PodMembershipWarning.For(p.DisplayName, item.PodPercent) is not null)
                 {
                     <div class="small text-danger" title="Total membership exceeds 100% across active pods.">Over 100%</div>
                 }

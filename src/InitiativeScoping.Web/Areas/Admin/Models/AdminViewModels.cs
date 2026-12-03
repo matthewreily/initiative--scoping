@@ -244,7 +244,7 @@ public class PersonListItem
 {
     public required Person Person { get; init; }
     public int EntryCount { get; init; }
-    public double PodPercent { get; init; }
+    public decimal PodPercent { get; init; }
 }
 
 public class PeopleIndexModel
