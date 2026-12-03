@@ -17,12 +17,18 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
     private const string Header = "DisplayName,ExternalIds,ResourceType,BusinessUnit,Seniority,Location,ResourcingClass";
 
     [Theory]
-    [InlineData("Pod")]
-    [InlineData("Platform")]
-    [InlineData("Application")]
-    [InlineData("Person")]
-    [InlineData("ExternalIds")]
-    public async Task Export_neutralizes_formula_text_and_round_trips_without_renaming(string field)
+    [InlineData("Pod", "=1+1")]
+    [InlineData("Platform", "=1+1")]
+    [InlineData("Application", "=1+1")]
+    [InlineData("Person", "=1+1")]
+    [InlineData("ExternalIds", "+ops@example.com")]
+    [InlineData("Pod", "'+ops")]
+    [InlineData("Platform", "'plain")]
+    [InlineData("Application", "''x")]
+    [InlineData("ExternalIds", "'+ops")]
+    [InlineData("ExternalIds", "'plain")]
+    [InlineData("ExternalIds", "''x")]
+    public async Task Export_neutralizes_formula_text_and_round_trips_without_renaming(string field, string text)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.GetAsync("/Admin/People");
@@ -34,7 +40,7 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
         var platform = new Platform { Name = "Platform " + key };
         var app = new SoftwareApplication { Name = "App " + key };
         var pod = new Pod { Name = "Pod " + key, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person, MembershipPercent = 37.5m }], Platforms = [new() { Platform = platform }], Applications = [new() { SoftwareApplication = app }] };
-        var unsafeText = field == "ExternalIds" ? "+ops@example.com" : "=1+1" + key;
+        var unsafeText = field == "ExternalIds" ? text : text + key;
         switch (field)
         {
             case "Pod": pod.Name = unsafeText; break;
@@ -55,6 +61,8 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
         Assert.Equal(person.DisplayName, actual.DisplayName);
         Assert.Equal(person.ExternalIds, actual.ExternalIds);
         Assert.Equal(pod.Name, (await db.Pods.AsNoTracking().SingleAsync(x => x.Id == pod.Id)).Name);
+        Assert.Equal(platform.Name, (await db.Platforms.AsNoTracking().SingleAsync(x => x.Id == platform.Id)).Name);
+        Assert.Equal(app.Name, (await db.Applications.AsNoTracking().SingleAsync(x => x.Id == app.Id)).Name);
         Assert.Equal(37.5m, (await db.PodMembers.AsNoTracking().SingleAsync(x => x.PodId == pod.Id && x.PersonId == person.Id)).MembershipPercent);
     }
 

@@ -217,7 +217,7 @@ public static class PeopleCsv
     }
 
     private static bool IsUnsafeSpreadsheetText(string value) =>
-        value is ['\t' or '\r' or '\n', ..] || value.TrimStart() is ['=' or '+' or '-' or '@', ..];
+        value is ['=' or '+' or '-' or '@' or '\t' or '\r' or '\n' or '\'', ..];
 
     private static string? RestoreSpreadsheetText(string? value) =>
         value is ['\'', ..] && IsUnsafeSpreadsheetText(value[1..]) ? value[1..] : value;
