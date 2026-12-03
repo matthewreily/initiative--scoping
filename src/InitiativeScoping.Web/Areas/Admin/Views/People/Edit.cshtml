@@ -61,6 +61,10 @@
         }
         <p class="form-text">New memberships start at 100%. Retained memberships keep their percentage; edit percentages on the pod page.</p>
         <label for="pod-filter" class="form-label">Filter pods</label>
+        <div class="d-flex flex-wrap gap-3 mb-2">
+            <label><input type="checkbox" data-filter-assigned-only aria-controls="person-pods" /> Assigned only</label>
+            <span class="small text-muted" data-filter-assigned-count role="status" aria-live="polite"></span>
+        </div>
         <input id="pod-filter" type="search" class="form-control mb-2" data-filter-query aria-controls="person-pods" />
         <p class="small text-muted" data-filter-status role="status" aria-live="polite"></p>
         <span asp-validation-for="PodIds" class="text-danger"></span>

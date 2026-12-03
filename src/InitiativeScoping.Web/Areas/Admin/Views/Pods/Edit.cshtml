@@ -12,6 +12,10 @@
     <div class="mb-3"><label asp-for="BusinessUnitId" class="form-label">Business unit</label><select asp-for="BusinessUnitId" asp-items="@(new SelectList(Model.BusinessUnits, "Id", "Name"))" class="form-select"><option value="">Choose…</option></select></div>
     <div class="mb-3"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" class="form-control"></textarea></div>
     <fieldset class="mb-3" data-filter-picker><legend class="h6">Active roster members</legend>
+    <div class="d-flex flex-wrap gap-3 mb-2">
+        <label><input type="checkbox" data-filter-assigned-only aria-controls="pod-members" /> Assigned only</label>
+        <span class="small text-muted" data-filter-assigned-count role="status" aria-live="polite"></span>
+    </div>
     <label for="member-filter" class="form-label">Filter people by name</label>
     <input id="member-filter" type="search" class="form-control mb-2" data-filter-query aria-controls="pod-members" />
     <p class="small text-muted" data-filter-status role="status" aria-live="polite"></p>
