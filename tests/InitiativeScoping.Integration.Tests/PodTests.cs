@@ -12,44 +12,6 @@ namespace InitiativeScoping.Integration.Tests;
 public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
 {
     [Theory]
-    [InlineData("=1+1")]
-    [InlineData("+1+1")]
-    [InlineData("-1+1")]
-    [InlineData("@SUM(1)")]
-    [InlineData("  =1+1")]
-    [InlineData("\tUnsafe")]
-    [InlineData("\rUnsafe")]
-    public async Task Ownership_editors_reject_spreadsheet_unsafe_names_on_create_and_edit(string unsafeName)
-    {
-        var client = Client();
-        await client.GetAsync("/");
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var name = "Safe " + Guid.NewGuid();
-        var bu = (await db.BusinessUnits.FirstAsync()).Id;
-        var pod = new Pod { Name = name, BusinessUnitId = bu };
-        var platform = new Platform { Name = name };
-        var app = new SoftwareApplication { Name = name };
-        db.AddRange(pod, platform, app);
-        await db.SaveChangesAsync();
-        foreach (var (controller, id) in new[] { ("Pods", pod.Id), ("Platforms", platform.Id), ("Applications", app.Id) })
-        {
-            foreach (var page in new[] { $"/Admin/{controller}/Create", $"/Admin/{controller}/Edit/{id}" })
-            {
-                var response = await Post(client, page, page, ("Name", unsafeName), ("BusinessUnitId", bu.ToString()), ("IsActive", "true"));
-                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                Assert.Contains("Names cannot start", await response.Content.ReadAsStringAsync());
-            }
-        }
-        await db.Entry(pod).ReloadAsync();
-        await db.Entry(platform).ReloadAsync();
-        await db.Entry(app).ReloadAsync();
-        Assert.Equal(name, pod.Name);
-        Assert.Equal(name, platform.Name);
-        Assert.Equal(name, app.Name);
-    }
-
-    [Theory]
     [InlineData("Platforms", ";")]
     [InlineData("Platforms", ":")]
     [InlineData("Applications", ";")]

@@ -177,14 +177,7 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
             memberships[p.Id].Select(m => new PeopleCsvPod(m.Pod!.Name, m.MembershipPercent)).ToArray(),
             memberships[p.Id].Where(m => m.Pod!.IsActive).SelectMany(m => m.Pod!.Platforms).Select(x => x.Platform!.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray(),
             memberships[p.Id].Where(m => m.Pod!.IsActive).SelectMany(m => m.Pod!.Applications).Select(x => x.SoftwareApplication!.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray()));
-        try
-        {
-            return Csv(rows, "people.csv");
-        }
-        catch (InvalidDataException ex)
-        {
-            return RedirectWithError(ex.Message);
-        }
+        return Csv(rows, "people.csv");
     }
 
     public async Task<IActionResult> Template(CancellationToken ct)

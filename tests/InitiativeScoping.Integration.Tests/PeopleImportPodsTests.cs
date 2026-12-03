@@ -22,7 +22,7 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
     [InlineData("Application")]
     [InlineData("Person")]
     [InlineData("ExternalIds")]
-    public async Task Export_blocks_legacy_formula_text_then_round_trips_after_renaming(string field)
+    public async Task Export_neutralizes_formula_text_and_round_trips_without_renaming(string field)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.GetAsync("/Admin/People");
@@ -34,7 +34,7 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
         var platform = new Platform { Name = "Platform " + key };
         var app = new SoftwareApplication { Name = "App " + key };
         var pod = new Pod { Name = "Pod " + key, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person, MembershipPercent = 37.5m }], Platforms = [new() { Platform = platform }], Applications = [new() { SoftwareApplication = app }] };
-        var unsafeText = "=1+1" + key;
+        var unsafeText = field == "ExternalIds" ? "+ops@example.com" : "=1+1" + key;
         switch (field)
         {
             case "Pod": pod.Name = unsafeText; break;
@@ -45,20 +45,60 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
         }
         db.Pods.Add(pod);
         await db.SaveChangesAsync();
-        var blocked = await client.GetAsync("/Admin/People/Export");
-        Assert.Equal(HttpStatusCode.Redirect, blocked.StatusCode);
-        Assert.Null(blocked.Content.Headers.ContentDisposition);
-        Assert.Contains("People CSV export blocked", await client.GetStringAsync(blocked.Headers.Location!));
-        pod.Name = "Pod " + key;
-        platform.Name = "Platform " + key;
-        app.Name = "App " + key;
-        person.DisplayName = "Person " + key;
-        person.ExternalIds = "Safe-" + key;
-        await db.SaveChangesAsync();
-        var csv = await client.GetStringAsync("/Admin/People/Export");
-        Assert.DoesNotContain(unsafeText, csv);
-        Assert.Contains("Import complete:", await Import(client, csv));
+        var response = await client.GetAsync("/Admin/People/Export");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var csv = await response.Content.ReadAsStringAsync();
+        Assert.Contains("'" + unsafeText, csv);
+        var summary = await Import(client, csv);
+        Assert.Contains("Import complete: 0 added", summary);
+        var actual = await db.People.AsNoTracking().SingleAsync(x => x.Id == person.Id);
+        Assert.Equal(person.DisplayName, actual.DisplayName);
+        Assert.Equal(person.ExternalIds, actual.ExternalIds);
+        Assert.Equal(pod.Name, (await db.Pods.AsNoTracking().SingleAsync(x => x.Id == pod.Id)).Name);
         Assert.Equal(37.5m, (await db.PodMembers.AsNoTracking().SingleAsync(x => x.PodId == pod.Id && x.PersonId == person.Id)).MembershipPercent);
+    }
+
+    [Fact]
+    public async Task Template_neutralizes_formula_like_resourcing_class()
+    {
+        var client = factory.CreateClient();
+        await client.GetAsync("/Admin/People");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var resourcingClass = new ResourcingClass { Name = "+X", SortOrder = -999, IsActive = true };
+        db.ResourcingClasses.Add(resourcingClass);
+        await db.SaveChangesAsync();
+        try
+        {
+            var response = await client.GetAsync("/Admin/People/Template");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var csv = await response.Content.ReadAsStringAsync();
+            Assert.Contains("'+X", csv);
+            var parsed = PeopleCsv.Parse(new StringReader(csv), await db.ResourcingClasses.ToListAsync());
+            Assert.True(parsed.IsValid);
+            Assert.Contains(parsed.Rows, r => r.ResourcingClass.Id == resourcingClass.Id);
+        }
+        finally
+        {
+            db.ResourcingClasses.Remove(resourcingClass);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("Payments\t:50", "Payments", 50)]
+    [InlineData("=Formula:40", "=Formula", 40)]
+    public async Task Import_trims_pod_names_and_allows_formula_like_names(string entry, string name, decimal percent)
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var key = Guid.NewGuid().ToString("N");
+        var csv = $"{Header},Pods\nWhitespace {key},ID-{key},Software Engineer,Boarding,Mid,Onshore,Internal,{entry}\n";
+        Assert.Contains("Import complete: 1 added", await Import(client, csv));
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var member = await db.PodMembers.Include(x => x.Pod).SingleAsync(x => x.Person!.DisplayName == "Whitespace " + key);
+        Assert.Equal(name, member.Pod!.Name);
+        Assert.Equal(percent, member.MembershipPercent);
     }
 
     [Fact]
@@ -299,13 +339,6 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
 
     [Theory]
     [InlineData("Broken:0")]
-    [InlineData("=1+1")]
-    [InlineData("+1+1")]
-    [InlineData("-1+1")]
-    [InlineData("@SUM(1)")]
-    [InlineData("Safe; =1+1")]
-    [InlineData("\"\tUnsafe\"")]
-    [InlineData("\"\rUnsafe\"")]
     [InlineData("Broken:101")]
     [InlineData("Broken:invalid")]
     [InlineData(":40")]

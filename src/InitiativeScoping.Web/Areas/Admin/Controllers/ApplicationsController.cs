@@ -1,5 +1,4 @@
 using InitiativeScoping.Application.Abstractions;
-using InitiativeScoping.Application.People;
 using InitiativeScoping.Domain.Entities;
 using InitiativeScoping.Infrastructure.Persistence;
 using InitiativeScoping.Web.Areas.Admin.Models;
@@ -27,8 +26,6 @@ public class ApplicationsController(AppDbContext db, IAuditLog audit) : AdminCon
     {
         model.Name ??= "";
         model.Id = id;
-        if (PeopleCsv.IsUnsafeSpreadsheetText(model.Name))
-            ModelState.AddModelError(nameof(model.Name), "Names cannot start with =, +, - or @, or contain tab/newline characters because they are unsafe in spreadsheet exports.");
         if (model.Name.IndexOfAny([';', ':']) >= 0)
             ModelState.AddModelError(nameof(model.Name), "Application names cannot contain ';' or ':' because these characters separate names in People CSV files.");
         var app = id == 0 ? new SoftwareApplication { Name = "" } : await db.Applications.FindAsync([id], ct);

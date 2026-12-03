@@ -17,24 +17,56 @@ public class PeopleCsvTests
     [InlineData("\tText")]
     [InlineData("\rText")]
     [InlineData("\nText")]
-    public void Writer_blocks_unsafe_text_in_every_exported_field_before_writing(string unsafeText)
+    public void Writer_neutralizes_formula_cells_in_every_exported_field(string unsafeText)
     {
         var row = new PeopleCsvRow("Pat", [], "Engineer", "Boarding", "Mid", "Onshore", TestClasses.Internal, true);
         PeopleCsvRow[] unsafeRows = [
-            row with { DisplayName = unsafeText }, row with { ExternalIds = ["Safe", unsafeText] },
+            row with { DisplayName = unsafeText }, row with { ExternalIds = [unsafeText] },
             row with { ResourceType = unsafeText }, row with { BusinessUnit = unsafeText },
             row with { Seniority = unsafeText }, row with { Location = unsafeText },
             row with { ResourcingClass = new() { Name = unsafeText } },
             row with { Vendor = unsafeText }, row with { Discipline = unsafeText },
-            row with { Pods = [new("Safe"), new(unsafeText, 40)] },
-            row with { Platforms = ["Safe", unsafeText] }, row with { Applications = ["Safe", unsafeText] }
+            row with { Pods = [new(unsafeText, 40)] },
+            row with { Platforms = [unsafeText] }, row with { Applications = [unsafeText] }
         ];
         foreach (var unsafeRow in unsafeRows)
         {
             using var writer = new StringWriter();
-            Assert.Throws<InvalidDataException>(() => PeopleCsv.Write(writer, [row, unsafeRow]));
-            Assert.Empty(writer.ToString());
+            PeopleCsv.Write(writer, [unsafeRow]);
+            using var csv = new CsvHelper.CsvReader(new StringReader(writer.ToString()), CultureInfo.InvariantCulture);
+            Assert.True(csv.Read());
+            csv.ReadHeader();
+            Assert.True(csv.Read());
+            Assert.Contains(csv.Parser.Record!, value => value.StartsWith("'" + unsafeText, StringComparison.Ordinal));
         }
+    }
+
+    [Theory]
+    [InlineData("=1+1")]
+    [InlineData("+ops@example.com")]
+    [InlineData("-ops")]
+    [InlineData("@ops")]
+    [InlineData("'ordinary")]
+    public void Neutralized_fields_round_trip_without_changing_ids_or_names(string text)
+    {
+        var resourcingClass = new InitiativeScoping.Domain.Entities.ResourcingClass { Name = "+X", IsVendor = true };
+        var row = new PeopleCsvRow(text, [text, "other"], text, text, text, text, resourcingClass, true,
+            Vendor: text, Discipline: text, Pods: [new(text, 40)]);
+        using var writer = new StringWriter();
+        PeopleCsv.Write(writer, [row]);
+        var result = PeopleCsv.Parse(new StringReader(writer.ToString()), [resourcingClass]);
+        Assert.True(result.IsValid);
+        var actual = Assert.Single(result.Rows);
+        Assert.Equal(row.DisplayName, actual.DisplayName);
+        Assert.Equal(row.ExternalIds, actual.ExternalIds);
+        Assert.Equal(row.ResourceType, actual.ResourceType);
+        Assert.Equal(row.BusinessUnit, actual.BusinessUnit);
+        Assert.Equal(row.Seniority, actual.Seniority);
+        Assert.Equal(row.Location, actual.Location);
+        Assert.Equal(row.Vendor, actual.Vendor);
+        Assert.Equal(row.Discipline, actual.Discipline);
+        Assert.Equal(row.ResourcingClass.Name, actual.ResourcingClass.Name);
+        Assert.Equal(row.Pods, actual.Pods);
     }
 
     [Theory]
@@ -47,6 +79,14 @@ public class PeopleCsvTests
         var result = Parse($"{Header},{header}\n{Row}, Delivery : 40.25 ; Platform ; Minimum:1;Maximum:100\n");
         Assert.True(result.IsValid);
         Assert.Equal(new[] { new PeopleCsvPod("Delivery", 40.25m), new("Platform"), new("Minimum", 1), new("Maximum", 100) }, Assert.Single(result.Rows).Pods);
+    }
+
+    [Fact]
+    public void Pod_names_and_percentages_trim_surrounding_tabs()
+    {
+        var result = Parse($"{Header},Pods\n{Row},\"\tPayments\t:\t50\t\"\n");
+        Assert.True(result.IsValid);
+        Assert.Equal(new PeopleCsvPod("Payments", 50), Assert.Single(Assert.Single(result.Rows).Pods!));
     }
 
     [Theory]
