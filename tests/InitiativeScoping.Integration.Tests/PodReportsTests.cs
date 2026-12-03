@@ -95,6 +95,40 @@ public class PodReportsTests
         }
     }
 
+    [Theory]
+    [InlineData("/Pods")]
+    [InlineData("/Pods/Report")]
+    [InlineData("/Pods/DirectoryPdf")]
+    [InlineData("/Pods/ReportPdf")]
+    public async Task Accented_name_and_BU_filters_ignore_case_for_pages_and_PDFs(string path)
+    {
+        await using var factory = new ViewerOnlyFactory();
+        var client = factory.CreateClient();
+        await Seed(factory);
+        foreach (var filter in new[] { "équipe delivery", "équipe services", "équipe missing" })
+        {
+            var response = await client.GetAsync(path + "?filter=" + Uri.EscapeDataString(filter));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var count = filter == "équipe missing" ? 0 : 1;
+            if (path.EndsWith("Pdf", StringComparison.Ordinal))
+            {
+                Assert.Equal("application/pdf", response.Content.Headers.ContentType?.MediaType);
+                using var pdf = PdfReader.Open(new MemoryStream(await response.Content.ReadAsByteArrayAsync()), PdfDocumentOpenMode.Import);
+                Assert.True(pdf.PageCount > 0);
+                Assert.Equal($"Name/BU filter: {filter} | {count} active pod(s)", pdf.Info.Subject);
+            }
+            else
+            {
+                var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+                Assert.Contains($"{count} active pod(s) match.", html);
+                if (count == 1) Assert.Contains("Équipe Delivery", html);
+                else Assert.Contains("No pods match the filter.", html);
+                Assert.DoesNotContain("Équipe Inactive", html);
+                Assert.DoesNotContain("Reports Alpha", html);
+            }
+        }
+    }
+
     private static async Task Seed(ViewerOnlyFactory factory)
     {
         using var scope = factory.Services.CreateScope();
@@ -102,6 +136,7 @@ public class PodReportsTests
         var template = await db.People.FirstAsync();
         var buA = new BusinessUnit { Name = "Report BU A" };
         var buB = new BusinessUnit { Name = "Report BU B" };
+        var accentedBU = new BusinessUnit { Name = "Équipe Services" };
         var engineer = new ResourceType { Name = "Report engineer", DisciplineId = (await db.Disciplines.FirstAsync()).Id };
         var designer = new ResourceType { Name = "Report designer", DisciplineId = engineer.DisciplineId };
         var inactiveType = new ResourceType { Name = "Inactive-only type", DisciplineId = engineer.DisciplineId };
@@ -128,7 +163,9 @@ public class PodReportsTests
             Platforms = [new() { Platform = platform }],
             Applications = [new() { SoftwareApplication = app }, new() { SoftwareApplication = standalone }]
         }, new Pod { Name = "Reports Beta", BusinessUnit = buB },
-            new Pod { Name = "Reports Dormant", BusinessUnit = buA, IsActive = false });
+            new Pod { Name = "Reports Dormant", BusinessUnit = buA, IsActive = false },
+            new Pod { Name = "Équipe Delivery", BusinessUnit = accentedBU },
+            new Pod { Name = "Équipe Inactive", BusinessUnit = accentedBU, IsActive = false });
         await db.SaveChangesAsync();
     }
 }

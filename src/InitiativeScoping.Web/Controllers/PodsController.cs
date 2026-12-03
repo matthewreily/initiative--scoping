@@ -1,3 +1,4 @@
+using System.Globalization;
 using InitiativeScoping.Infrastructure.Persistence;
 using InitiativeScoping.Web.Models;
 using InitiativeScoping.Web.Services;
@@ -24,17 +25,15 @@ public class PodsController(AppDbContext db) : Controller
     {
         filter = filter?.Trim() ?? string.Empty;
         var query = db.Pods.AsNoTracking().Where(p => p.IsActive);
-        if (filter.Length > 0)
-        {
-            var term = filter.ToLowerInvariant();
-            query = query.Where(p => p.Name.ToLower().Contains(term) || p.BusinessUnit!.Name.ToLower().Contains(term));
-        }
         var pods = await query.Include(p => p.BusinessUnit)
             .Include(p => p.Members).ThenInclude(m => m.Person).ThenInclude(p => p!.ResourceType)
             .Include(p => p.Members).ThenInclude(m => m.Person).ThenInclude(p => p!.ResourcingClass)
             .Include(p => p.Platforms).ThenInclude(p => p.Platform)
             .Include(p => p.Applications).ThenInclude(a => a.SoftwareApplication)
             .OrderBy(p => p.Name).AsSplitQuery().ToListAsync(ct);
-        return new(filter, pods.Select(PodReportRow.From).ToList());
+        var matches = pods.Where(p => filter.Length == 0
+            || CultureInfo.InvariantCulture.CompareInfo.IndexOf(p.Name, filter, CompareOptions.IgnoreCase) >= 0
+            || CultureInfo.InvariantCulture.CompareInfo.IndexOf(p.BusinessUnit!.Name, filter, CompareOptions.IgnoreCase) >= 0);
+        return new(filter, matches.Select(PodReportRow.From).ToList());
     }
 }
