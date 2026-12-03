@@ -6,8 +6,16 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h2 class="h4 mb-0">People roster</h2>
     <div class="d-flex flex-wrap gap-2">
-        <form method="get" class="d-flex gap-2">
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+            <input type="hidden" name="size" value="@Model.PageSize" />
             <input name="search" value="@search" class="form-control form-control-sm" placeholder="Name or external ID" aria-label="Search people" />
+            <label for="pod-coverage" class="small">Pod coverage</label>
+            <select id="pod-coverage" name="podCoverage" class="form-select form-select-sm w-auto" asp-for="PodCoverage">
+                <option value="all">All</option>
+                <option value="none">No pods</option>
+                <option value="under">Under 100%</option>
+                <option value="over">Over 100%</option>
+            </select>
             <button type="submit" class="btn btn-outline-secondary btn-sm">Search</button>
         </form>
         <a class="btn btn-outline-secondary btn-sm" asp-action="Export">Export CSV</a>
@@ -15,6 +23,7 @@
     </div>
 </div>
 <p class="text-muted small">Imported actuals are matched to people by external ID and priced from the person's resource type, seniority, location, class and business unit.</p>
+<p class="small" role="status" data-people-count>@Model.Total matching people. Pod % counts active pods only.</p>
 <div class="card mb-3">
     <div class="card-header py-2">Import CSV</div>
     <div class="card-body">
@@ -29,7 +38,7 @@
 </div>
 <form asp-action="BulkDelete" method="post" data-bulk>
 <table class="table table-sm align-middle people-table" data-sortable data-columns>
-    <thead><tr><th data-nosort><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select all" /></th><th>Name</th><th class="d-none d-md-table-cell">External IDs</th><th>Role</th><th>Business unit</th><th class="d-none d-md-table-cell">Location</th><th>Class</th><th class="d-none d-md-table-cell">Actuals</th><th data-nosort></th></tr></thead>
+    <thead><tr><th data-nosort><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select all" /></th><th>Name</th><th class="d-none d-xl-table-cell">External IDs</th><th>Role</th><th>Business unit</th><th class="d-none d-xl-table-cell">Location</th><th>Class</th><th>Pod %</th><th class="d-none d-xl-table-cell">Actuals</th><th data-nosort></th></tr></thead>
     <tbody>
     @foreach (var item in Model.Items)
     {
@@ -37,12 +46,27 @@
         <tr>
             <td><input type="checkbox" class="form-check-input" name="ids" value="@p.Id" data-bulk-item aria-label="Select row" /></td>
             <td data-sort="@p.DisplayName"><span class="status-dot @(p.IsActive ? "bg-success" : "bg-secondary")" title="@(p.IsActive ? "Active" : "Inactive")" aria-label="@(p.IsActive ? "Active" : "Inactive")"></span>@p.DisplayName</td>
-            <td class="small text-muted d-none d-md-table-cell"><span class="d-inline-block text-truncate align-bottom" style="max-width: 10rem" title="@p.ExternalIds">@p.ExternalIds</span></td>
+            <td class="small text-muted d-none d-xl-table-cell"><span class="d-inline-block text-truncate align-bottom" style="max-width: 10rem" title="@p.ExternalIds">@p.ExternalIds</span></td>
             <td data-sort="@p.ResourceType?.Name @p.Seniority!.SortOrder">@p.ResourceType?.Name<div class="small text-muted">@p.Seniority.Name</div></td>
             <td>@p.BusinessUnit?.Name</td>
-            <td class="d-none d-md-table-cell">@p.Location</td>
+            <td class="d-none d-xl-table-cell">@p.Location</td>
             <td>@(p.ResourcingClass?.Name ?? "—")@if (p.ResourcingClass?.IsVendor == true && p.Vendor is not null) {<div class="small text-muted">@p.Vendor.Name</div>}</td>
-            <td class="d-none d-md-table-cell">@item.EntryCount</td>
+            <td data-sort="@item.PodPercent">
+                <span>@item.PodPercent.ToString("0.########")%</span>
+                @if (item.PodPercent == 0)
+                {
+                    <div class="small text-secondary">No pods</div>
+                }
+                else if (item.PodPercent < 100)
+                {
+                    <div class="small text-warning-emphasis">Under 100%</div>
+                }
+                else if (PodMembershipWarning.For(p.DisplayName, (decimal)item.PodPercent) is not null)
+                {
+                    <div class="small text-danger" title="Total membership exceeds 100% across active pods.">Over 100%</div>
+                }
+            </td>
+            <td class="d-none d-xl-table-cell">@item.EntryCount</td>
             <td class="text-end text-nowrap">
                 <a class="btn btn-outline-secondary btn-sm" asp-action="Edit" asp-route-id="@p.Id">Edit</a>
                 @if (item.EntryCount == 0)
@@ -58,7 +82,7 @@
     }
     @if (Model.Items.Count == 0)
     {
-        <tr data-nosort><td colspan="9" class="text-muted">@(string.IsNullOrWhiteSpace(search) ? "No people yet." : "No people match your search.")</td></tr>
+        <tr data-nosort><td colspan="10" class="text-muted">No people match the selected filters.</td></tr>
     }
     </tbody>
 </table>

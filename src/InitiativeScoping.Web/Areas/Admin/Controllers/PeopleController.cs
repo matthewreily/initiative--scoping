@@ -20,24 +20,38 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
 
     private const int DefaultPageSize = 50;
 
-    public async Task<IActionResult> Index(string? search, int page = 1, int? size = null, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? search, string? podCoverage, int page = 1, int? size = null, CancellationToken ct = default)
     {
+        podCoverage = podCoverage is "none" or "under" or "over" ? podCoverage : "all";
+        ModelState.Remove(nameof(podCoverage));
         var pageSize = Paging.NormalizeSize(size, DefaultPageSize);
-        var query = db.People.Include(p => p.ResourceType).Include(p => p.BusinessUnit).Include(p => p.Vendor).Include(p => p.ResourcingClass).Include(p => p.Seniority).AsQueryable();
+        var people = db.People.Include(p => p.ResourceType).Include(p => p.BusinessUnit).Include(p => p.Vendor).Include(p => p.ResourcingClass).Include(p => p.Seniority).AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
-            query = query.Where(p => p.DisplayName.ToLower().Contains(s) || (p.ExternalIds != null && p.ExternalIds.ToLower().Contains(s)));
+            people = people.Where(p => p.DisplayName.ToLower().Contains(s) || (p.ExternalIds != null && p.ExternalIds.ToLower().Contains(s)));
         }
 
+        var query = people.Select(p => new
+        {
+            Person = p,
+            PodPercent = Math.Round(db.PodMembers.Where(m => m.PersonId == p.Id && m.Pod!.IsActive).Sum(m => (double?)m.MembershipPercent) ?? 0, 8)
+        });
+        query = podCoverage switch
+        {
+            "none" => query.Where(p => p.PodPercent == 0),
+            "under" => query.Where(p => p.PodPercent < 100),
+            "over" => query.Where(p => p.PodPercent > 100),
+            _ => query
+        };
         var total = await query.CountAsync(ct);
         page = Paging.ClampPage(page, total, pageSize);
         var items = await query
-            .OrderBy(p => p.DisplayName).ThenBy(p => p.Id)
+            .OrderBy(p => p.Person.DisplayName).ThenBy(p => p.Person.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(p => new PersonListItem { Person = p, EntryCount = db.ActualEntries.Count(e => e.PersonId == p.Id) })
+            .Select(p => new PersonListItem { Person = p.Person, PodPercent = p.PodPercent, EntryCount = db.ActualEntries.Count(e => e.PersonId == p.Person.Id) })
             .ToListAsync(ct);
-        return View(new PeopleIndexModel { Items = items, Search = search, Total = total, Page = page, PageSize = pageSize });
+        return View(new PeopleIndexModel { Items = items, Search = search, PodCoverage = podCoverage, Total = total, Page = page, PageSize = pageSize });
     }
 
     public async Task<IActionResult> Create(CancellationToken ct)
