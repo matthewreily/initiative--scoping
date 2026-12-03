@@ -1,0 +1,30 @@
+@model PodReportsModel
+@{ ViewData["Title"] = "Condensed pod report"; }
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h1 class="h3 me-auto mb-0">Condensed pod report</h1>
+    <a asp-action="Index" asp-route-filter="@Model.Filter" class="btn btn-outline-secondary">Pods directory</a>
+    <a asp-action="ReportPdf" asp-route-filter="@Model.Filter" class="btn btn-outline-primary">Download PDF</a>
+</div>
+<p>Member totals and counts include active people only. Each person counts once, regardless of membership percentage.</p>
+<partial name="_Filters" model="Model" />
+<div class="row g-3 mx-0">
+@foreach (var pod in Model.Pods)
+{
+    <div class="col-12 col-xl-6">
+    <section class="card h-100 text-break"><div class="card-body">
+        <h2 class="h5">@pod.Name</h2>
+        <p>@pod.BusinessUnit</p>
+        <p><strong>Active members: @pod.ActiveMemberCount</strong></p>
+        <h3 class="h6">By resource type</h3>
+        <ul class="list-unstyled d-flex flex-wrap gap-2">
+        @foreach (var count in pod.ResourceTypes) { <li class="badge text-bg-light text-wrap text-start">@count.Name: @count.Count</li> }
+        </ul>
+        <h3 class="h6">By resourcing class</h3>
+        <ul class="list-unstyled d-flex flex-wrap gap-2">
+        @foreach (var count in pod.ResourcingClasses) { <li class="badge text-bg-light text-wrap text-start">@count.Name: @count.Count</li> }
+        </ul>
+        <partial name="_Applications" model="pod" />
+    </div></section>
+    </div>
+}
+</div>
