@@ -244,18 +244,20 @@ public class PersonListItem
 {
     public required Person Person { get; init; }
     public int EntryCount { get; init; }
+    public decimal PodPercent { get; init; }
 }
 
 public class PeopleIndexModel
 {
     public required IReadOnlyList<PersonListItem> Items { get; init; }
     public string? Search { get; init; }
+    public string PodCoverage { get; init; } = "all";
     public int Total { get; init; }
     public int Page { get; init; }
     public int PageSize { get; init; }
 
     public PagerModel Pager(IUrlHelper url) => new(Page, PageSize, Total, (page, size) =>
-        url.Action("Index", "People", new { area = "Admin", search = Search, page, size })!);
+        url.Action("Index", "People", new { area = "Admin", search = Search, podCoverage = PodCoverage == "all" ? null : PodCoverage, page, size })!);
 }
 
 public class WorkCalendarViewModel

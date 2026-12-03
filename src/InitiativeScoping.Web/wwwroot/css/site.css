@@ -328,6 +328,13 @@ kbd { font-size: .8em; padding: .1rem .35rem; }
 /* People roster: fits the viewport without sideways scrolling; secondary attributes stack under the primary one */
 .people-table th, .people-table td { white-space: nowrap; }
 .people-table td .small { white-space: normal; }
+@media (max-width: 1199.98px) {
+  .people-table { table-layout: fixed; width: 100%; }
+  .people-table th, .people-table td, .people-table td.text-nowrap { white-space: normal; overflow-wrap: anywhere; }
+  .people-table th:first-child { width: 2rem; }
+  .people-table td .btn { display: block; width: 100%; }
+  .people-table td .btn + .btn { margin-top: .25rem; }
+}
 @media (max-width: 767.98px) {
   .people-table { font-size: .875rem; }
   .people-table th, .people-table td, .people-table td.text-nowrap { white-space: normal; padding-left: .25rem; padding-right: .25rem; }
