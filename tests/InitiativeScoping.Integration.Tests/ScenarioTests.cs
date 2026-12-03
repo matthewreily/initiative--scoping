@@ -18,23 +18,27 @@ public class ScenarioTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Clone_and_promote_transfer_application_tags(bool tagged)
+    public async Task Clone_and_promote_transfer_application_and_platform_tags(bool tagged)
     {
         var client = factory.CreateClient(NoRedirect);
         await client.GetAsync("/");
-        int id, commonId, oldId, newId;
+        int id, commonId, oldId, newId, commonPlatformId, oldPlatformId, newPlatformId;
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var apps = Enumerable.Range(0, 3).Select(_ => new ApplicationPlatform { Name = Guid.NewGuid().ToString("N") }).ToArray();
-            db.ApplicationPlatforms.AddRange(apps);
+            var apps = Enumerable.Range(0, 3).Select(_ => new SoftwareApplication { Name = Guid.NewGuid().ToString("N") }).ToArray();
+            db.Applications.AddRange(apps);
+            var platforms = Enumerable.Range(0, 3).Select(_ => new Platform { Name = Guid.NewGuid().ToString("N") }).ToArray();
+            db.Platforms.AddRange(platforms);
             var initiative = new Initiative { Name = "Tagged plan", CreatedBy = "dev-user", BusinessUnitId = (await db.BusinessUnits.FirstAsync()).Id };
             db.Initiatives.Add(initiative);
             await db.SaveChangesAsync();
             id = initiative.Id; commonId = apps[0].Id; oldId = apps[1].Id; newId = apps[2].Id;
+            commonPlatformId = platforms[0].Id; oldPlatformId = platforms[1].Id; newPlatformId = platforms[2].Id;
             if (tagged)
             {
-                db.InitiativeApplications.AddRange(new InitiativeApplication { InitiativeId = id, ApplicationPlatformId = commonId }, new InitiativeApplication { InitiativeId = id, ApplicationPlatformId = oldId });
+                db.InitiativeApplications.AddRange(new InitiativeApplication { InitiativeId = id, ApplicationId = commonId }, new InitiativeApplication { InitiativeId = id, ApplicationId = oldId });
+                db.InitiativePlatforms.AddRange(new InitiativePlatform { InitiativeId = id, PlatformId = commonPlatformId }, new InitiativePlatform { InitiativeId = id, PlatformId = oldPlatformId });
                 await db.SaveChangesAsync();
             }
         }
@@ -45,15 +49,20 @@ public class ScenarioTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var tags = await db.InitiativeApplications.Where(a => a.InitiativeId == scenarioId).ToListAsync();
-            Assert.Equal(tagged ? new[] { commonId, oldId }.Order() : Enumerable.Empty<int>(), tags.Select(a => a.ApplicationPlatformId).Order());
+            var platformTags = await db.InitiativePlatforms.Where(a => a.InitiativeId == scenarioId).ToListAsync();
+            Assert.Equal(tagged ? new[] { commonPlatformId, oldPlatformId }.Order() : Enumerable.Empty<int>(), platformTags.Select(a => a.PlatformId).Order());
+            Assert.Equal(tagged ? new[] { commonId, oldId }.Order() : Enumerable.Empty<int>(), tags.Select(a => a.ApplicationId).Order());
             if (tagged)
             {
-                db.InitiativeApplications.Remove(tags.Single(a => a.ApplicationPlatformId == oldId));
-                db.InitiativeApplications.Add(new InitiativeApplication { InitiativeId = scenarioId, ApplicationPlatformId = newId });
+                db.InitiativeApplications.Remove(tags.Single(a => a.ApplicationId == oldId));
+                db.InitiativeApplications.Add(new InitiativeApplication { InitiativeId = scenarioId, ApplicationId = newId });
+                db.InitiativePlatforms.Remove(platformTags.Single(a => a.PlatformId == oldPlatformId));
+                db.InitiativePlatforms.Add(new InitiativePlatform { InitiativeId = scenarioId, PlatformId = newPlatformId });
             }
             else
             {
-                db.InitiativeApplications.Add(new InitiativeApplication { InitiativeId = id, ApplicationPlatformId = oldId });
+                db.InitiativeApplications.Add(new InitiativeApplication { InitiativeId = id, ApplicationId = oldId });
+                db.InitiativePlatforms.Add(new InitiativePlatform { InitiativeId = id, PlatformId = oldPlatformId });
             }
             await db.SaveChangesAsync();
         }
@@ -62,9 +71,12 @@ public class ScenarioTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var tags = await db.InitiativeApplications.Where(a => a.InitiativeId == id).Select(a => a.ApplicationPlatformId).ToListAsync();
+            var tags = await db.InitiativeApplications.Where(a => a.InitiativeId == id).Select(a => a.ApplicationId).ToListAsync();
             Assert.Equal(tagged ? new[] { commonId, newId }.Order() : Enumerable.Empty<int>(), tags.Order());
             Assert.False(await db.InitiativeApplications.AnyAsync(a => a.InitiativeId == scenarioId));
+            var platformTags = await db.InitiativePlatforms.Where(a => a.InitiativeId == id).Select(a => a.PlatformId).ToListAsync();
+            Assert.Equal(tagged ? new[] { commonPlatformId, newPlatformId }.Order() : Enumerable.Empty<int>(), platformTags.Order());
+            Assert.False(await db.InitiativePlatforms.AnyAsync(a => a.InitiativeId == scenarioId));
         }
     }
 

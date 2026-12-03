@@ -17,7 +17,9 @@ public sealed record PeopleCsvRow(
     bool IsActive,
     string? Vendor = null,
     string? Discipline = null,
-    IReadOnlyList<PeopleCsvPod>? Pods = null);
+    IReadOnlyList<PeopleCsvPod>? Pods = null,
+    IReadOnlyList<string>? Platforms = null,
+    IReadOnlyList<string>? Applications = null);
 
 public sealed record PeopleCsvPod(string Name, decimal? MembershipPercent = null);
 
@@ -36,7 +38,7 @@ public sealed record PeopleCsvResult(IReadOnlyList<PeopleCsvRow> Rows, IReadOnly
 /// </summary>
 public static class PeopleCsv
 {
-    public static readonly string[] Headers = ["DisplayName", "ExternalIds", "ResourceType", "BusinessUnit", "Seniority", "Location", "ResourcingClass", "IsActive", "Vendor", "Discipline", "Pods"];
+    public static readonly string[] Headers = ["DisplayName", "ExternalIds", "ResourceType", "BusinessUnit", "Seniority", "Location", "ResourcingClass", "IsActive", "Vendor", "Discipline", "Pods", "Platforms", "Applications"];
     private static readonly string[] Required = Headers[..7];
 
     private static readonly CsvConfiguration Config = new(CultureInfo.InvariantCulture)
@@ -205,6 +207,8 @@ public static class PeopleCsv
             csv.WriteField(r.Vendor ?? string.Empty);
             csv.WriteField(r.Discipline ?? string.Empty);
             csv.WriteField(string.Join(";", (r.Pods ?? []).Select(p => p.MembershipPercent is { } percent ? $"{p.Name}:{percent.ToString(CultureInfo.InvariantCulture)}" : p.Name)));
+            csv.WriteField(string.Join(";", r.Platforms ?? []));
+            csv.WriteField(string.Join(";", r.Applications ?? []));
             csv.NextRecord();
         }
         csv.Flush();

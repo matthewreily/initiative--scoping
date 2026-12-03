@@ -1,0 +1,38 @@
+@model List<Pod>
+@{ ViewData["Title"] = "Pods"; }
+<h1 class="h3">Pods</h1>
+<div data-filter-picker>
+    <label for="pod-filter" class="form-label">Filter pods by name or business unit</label>
+    <input id="pod-filter" type="search" class="form-control mb-2" data-filter-query aria-controls="pods-directory" />
+    <p class="small text-muted" data-filter-status role="status" aria-live="polite"></p>
+    <div id="pods-directory" class="row g-3 mx-0">
+    @foreach (var pod in Model)
+    {
+        <div class="col-12 col-lg-6" data-filter-name="@pod.Name @pod.BusinessUnit?.Name">
+        <section class="card h-100 text-break"><div class="card-body">
+            <h2 class="h5">@pod.Name</h2>
+            <p>@pod.BusinessUnit?.Name</p>
+            <h3 class="h6">Members</h3>
+            @if (pod.Members.Count == 0) { <p class="text-muted">No members.</p> }
+            <ul>@foreach (var member in pod.Members.OrderBy(m => m.Person!.DisplayName)) { <li>@member.Person!.DisplayName — @member.MembershipPercent.ToString("0.##")%</li> }</ul>
+            <h3 class="h6">Platforms and applications</h3>
+            @foreach (var platform in pod.Platforms.OrderBy(p => p.Platform!.Name))
+            {
+                <h4 class="h6">@platform.Platform!.Name</h4>
+                <ul>@foreach (var app in pod.Applications.Where(a => a.SoftwareApplication!.PlatformId == platform.PlatformId).OrderBy(a => a.SoftwareApplication!.Name)) { <li>@app.SoftwareApplication!.Name</li> }</ul>
+            }
+            @if (pod.Platforms.Count == 0) { <p class="text-muted">No platforms.</p> }
+            <h4 class="h6">Standalone applications</h4>
+            <ul>@foreach (var app in pod.Applications.Where(a => a.SoftwareApplication!.PlatformId is null).OrderBy(a => a.SoftwareApplication!.Name)) { <li>@app.SoftwareApplication!.Name</li> }</ul>
+            @if (User.IsInRole(InitiativeScoping.Application.AppRoles.Admin))
+            {
+                <a asp-area="Admin" asp-controller="Pods" asp-action="Edit" asp-route-id="@pod.Id" class="btn btn-outline-secondary btn-sm">Edit</a>
+            }
+        </div></section>
+        </div>
+    }
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/filter-picker.js" asp-append-version="true"></script>
+}

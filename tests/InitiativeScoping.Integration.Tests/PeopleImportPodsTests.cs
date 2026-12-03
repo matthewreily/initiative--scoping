@@ -17,6 +17,40 @@ public class PeopleImportPodsTests(WebAppFactory factory) : IClassFixture<WebApp
     private const string Header = "DisplayName,ExternalIds,ResourceType,BusinessUnit,Seniority,Location,ResourcingClass";
 
     [Fact]
+    public async Task Export_derives_distinct_ownership_from_active_pods_and_round_trips_read_only_columns()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.GetAsync("/Admin/People");
+        var key = Guid.NewGuid().ToString("N");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sample = await db.People.FirstAsync();
+        var person = new Person { DisplayName = "Ownership " + key, BusinessUnitId = sample.BusinessUnitId, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, VendorId = sample.VendorId, Location = sample.Location };
+        var platform = new Platform { Name = "Shared platform " + key };
+        var app = new SoftwareApplication { Name = "Shared app " + key, Platform = platform };
+        var hiddenPlatform = new Platform { Name = "Inactive pod platform " + key };
+        var hiddenApp = new SoftwareApplication { Name = "Inactive pod app " + key };
+        db.Pods.AddRange(
+            new Pod { Name = "First " + key, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person }], Platforms = [new() { Platform = platform }], Applications = [new() { SoftwareApplication = app }] },
+            new Pod { Name = "Second " + key, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person }], Platforms = [new() { Platform = platform }], Applications = [new() { SoftwareApplication = app }] },
+            new Pod { Name = "Inactive " + key, IsActive = false, BusinessUnitId = sample.BusinessUnitId, Members = [new() { Person = person }], Platforms = [new() { Platform = hiddenPlatform }], Applications = [new() { SoftwareApplication = hiddenApp }] });
+        await db.SaveChangesAsync();
+        var csv = await client.GetStringAsync("/Admin/People/Export");
+        Assert.Contains(",Pods,Platforms,Applications", csv);
+        Assert.Contains(",Pods,Platforms,Applications", await client.GetStringAsync("/Admin/People/Template"));
+        var row = csv.Split('\n').Single(x => x.StartsWith(person.DisplayName + ",", StringComparison.Ordinal));
+        Assert.EndsWith($",{platform.Name},{app.Name}", row.TrimEnd('\r'));
+        Assert.DoesNotContain(hiddenPlatform.Name, row);
+        Assert.DoesNotContain(hiddenApp.Name, row);
+        Assert.Contains("Import complete:", await Import(client, csv));
+        Assert.Equal(3, await db.PodMembers.CountAsync(x => x.PersonId == person.Id));
+        var ignored = $"{Header},Platforms,Applications\nIgnored {key},,Software Engineer,Boarding,Mid,Onshore,Internal,Not created platform,Not created application\n";
+        Assert.Contains("Import complete: 1 added", await Import(client, ignored));
+        Assert.False(await db.Platforms.AnyAsync(x => x.Name == "Not created platform"));
+        Assert.False(await db.Applications.AnyAsync(x => x.Name == "Not created application"));
+    }
+
+    [Fact]
     public async Task Import_creates_and_reuses_pods_case_insensitively_with_memberships_audits_and_summary()
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

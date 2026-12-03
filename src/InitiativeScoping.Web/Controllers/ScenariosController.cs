@@ -116,8 +116,10 @@ public class ScenariosController(AppDbContext db, ICurrentUser currentUser, IAud
 
         var scenario = ScenarioPlanner.Clone(source, name, currentUser.UserId, clock.GetUtcNow());
         db.Initiatives.Add(scenario);
-        var applicationIds = await db.InitiativeApplications.Where(a => a.InitiativeId == source.Id).Select(a => a.ApplicationPlatformId).ToListAsync(ct);
-        db.InitiativeApplications.AddRange(applicationIds.Select(appId => new InitiativeApplication { Initiative = scenario, ApplicationPlatformId = appId }));
+        var applicationIds = await db.InitiativeApplications.Where(a => a.InitiativeId == source.Id).Select(a => a.ApplicationId).ToListAsync(ct);
+        db.InitiativeApplications.AddRange(applicationIds.Select(appId => new InitiativeApplication { Initiative = scenario, ApplicationId = appId }));
+        var platformIds = await db.InitiativePlatforms.Where(a => a.InitiativeId == source.Id).Select(a => a.PlatformId).ToListAsync(ct);
+        db.InitiativePlatforms.AddRange(platformIds.Select(platformId => new InitiativePlatform { Initiative = scenario, PlatformId = platformId }));
         await db.SaveChangesAsync(ct);
         audit.Record(Entity, scenario.Id, AuditActions.Create, new { scenario.Name, Scenario = true, ScenarioOf = scenario.ScenarioOfId, ClonedFrom = source.Id });
         await db.SaveChangesAsync(ct);
@@ -170,11 +172,17 @@ public class ScenariosController(AppDbContext db, ICurrentUser currentUser, IAud
         db.InitiativeAllocations.AddRange(plan.Allocations);
         db.InitiativeNonLaborCosts.AddRange(plan.NonLaborCosts);
 
-        var applicationIds = await db.InitiativeApplications.Where(a => a.InitiativeId == scenario.Id).Select(a => a.ApplicationPlatformId).ToListAsync(ct);
+        var applicationIds = await db.InitiativeApplications.Where(a => a.InitiativeId == scenario.Id).Select(a => a.ApplicationId).ToListAsync(ct);
         var parentApplications = await db.InitiativeApplications.Where(a => a.InitiativeId == parent.Id).ToListAsync(ct);
-        db.InitiativeApplications.RemoveRange(parentApplications.Where(a => !applicationIds.Contains(a.ApplicationPlatformId)));
-        db.InitiativeApplications.AddRange(applicationIds.Except(parentApplications.Select(a => a.ApplicationPlatformId))
-            .Select(appId => new InitiativeApplication { InitiativeId = parent.Id, ApplicationPlatformId = appId }));
+        db.InitiativeApplications.RemoveRange(parentApplications.Where(a => !applicationIds.Contains(a.ApplicationId)));
+        db.InitiativeApplications.AddRange(applicationIds.Except(parentApplications.Select(a => a.ApplicationId))
+            .Select(appId => new InitiativeApplication { InitiativeId = parent.Id, ApplicationId = appId }));
+
+        var platformIds = await db.InitiativePlatforms.Where(a => a.InitiativeId == scenario.Id).Select(a => a.PlatformId).ToListAsync(ct);
+        var parentPlatforms = await db.InitiativePlatforms.Where(a => a.InitiativeId == parent.Id).ToListAsync(ct);
+        db.InitiativePlatforms.RemoveRange(parentPlatforms.Where(a => !platformIds.Contains(a.PlatformId)));
+        db.InitiativePlatforms.AddRange(platformIds.Except(parentPlatforms.Select(a => a.PlatformId))
+            .Select(platformId => new InitiativePlatform { InitiativeId = parent.Id, PlatformId = platformId }));
 
         RemoveGraph(scenario);
         audit.Record(Entity, parent.Id, AuditActions.Update, new

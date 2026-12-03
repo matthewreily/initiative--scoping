@@ -1,5 +1,6 @@
 using InitiativeScoping.Application.Abstractions;
 using InitiativeScoping.Domain.Entities;
+using InitiativeScoping.Domain.Services;
 using InitiativeScoping.Infrastructure.Persistence;
 using InitiativeScoping.Web.Areas.Admin.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -17,7 +18,7 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         return pod is null ? NotFound() : View(await Populate(new PodEditModel
         {
             Id = id, Name = pod.Name, IsActive = pod.IsActive, BusinessUnitId = pod.BusinessUnitId, Description = pod.Description,
-            PersonIds = pod.Members.Select(x => x.PersonId).ToArray(), MembershipPercents = pod.Members.ToDictionary(x => x.PersonId, x => x.MembershipPercent), ApplicationIds = pod.Applications.Select(x => x.ApplicationPlatformId).ToArray()
+            PersonIds = pod.Members.Select(x => x.PersonId).ToArray(), MembershipPercents = pod.Members.ToDictionary(x => x.PersonId, x => x.MembershipPercent), ApplicationIds = pod.Applications.Select(x => x.ApplicationId).ToArray(), PlatformIds = pod.Platforms.Select(x => x.PlatformId).ToArray()
         }, ct));
     }
     [HttpPost]
@@ -44,24 +45,35 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
             if (percent < 1 || percent > 100)
                 ModelState.AddModelError($"MembershipPercents[{personId}]", "Membership % must be between 1 and 100.");
         }
-        var apps = model.ApplicationIds.Distinct().ToArray();
+        var platforms = model.PlatformIds.Distinct().ToArray();
+        if (await db.Platforms.CountAsync(x => platforms.Contains(x.Id) && (x.IsActive || pod.Platforms.Select(p => p.PlatformId).Contains(x.Id)), ct) != platforms.Length)
+            ModelState.AddModelError(nameof(model.PlatformIds), "Choose active platforms only.");
+        var removedPlatforms = pod.Platforms.Select(x => x.PlatformId).Except(platforms).ToArray();
+        var invalidated = pod.Applications.Where(x => x.SoftwareApplication?.PlatformId is int p && removedPlatforms.Contains(p)).ToList();
+        var apps = model.ApplicationIds.Except(invalidated.Select(x => x.ApplicationId)).Distinct().ToArray();
         if (await db.People.CountAsync(x => people.Contains(x.Id) && x.IsActive, ct) != people.Length)
             ModelState.AddModelError(nameof(model.PersonIds), "Choose active roster people only.");
-        if (await db.ApplicationPlatforms.CountAsync(x => apps.Contains(x.Id) && x.IsActive, ct) != apps.Length)
-            ModelState.AddModelError(nameof(model.ApplicationIds), "Choose active applications/platforms only.");
+        var selectedApps = await db.Applications.Where(x => apps.Contains(x.Id)).ToListAsync(ct);
+        if (selectedApps.Count != apps.Length || selectedApps.Any(x => !x.IsActive || !PodOwnership.CanLink(x.PlatformId, platforms)))
+            ModelState.AddModelError(nameof(model.ApplicationIds), "Choose active applications belonging to a selected platform, or applications with no platform.");
         if (!ModelState.IsValid) return View("Edit", await Populate(model, ct));
         var before = Snapshot(pod);
+        var removed = invalidated.Select(x => x.SoftwareApplication!.Name).ToArray();
+        foreach (var link in invalidated)
+            audit.Record(nameof(Pod), pod.Id, AuditActions.Update, new { Operation = "RemovePodApplication", link.ApplicationId, Reason = "Platform removed from pod" });
         pod.Name = model.Name.Trim(); pod.IsActive = model.IsActive; pod.BusinessUnitId = model.BusinessUnitId; pod.Description = model.Description?.Trim();
         pod.Members.RemoveAll(x => !people.Contains(x.PersonId));
         foreach (var personId in people.Except(pod.Members.Select(x => x.PersonId))) pod.Members.Add(new PodMember { PersonId = personId });
         foreach (var member in pod.Members) member.MembershipPercent = model.MembershipPercents.GetValueOrDefault(member.PersonId, 100m);
-        pod.Applications.RemoveAll(x => !apps.Contains(x.ApplicationPlatformId));
-        foreach (var appId in apps.Except(pod.Applications.Select(x => x.ApplicationPlatformId))) pod.Applications.Add(new PodApplication { ApplicationPlatformId = appId });
+        pod.Applications.RemoveAll(x => !apps.Contains(x.ApplicationId));
+        foreach (var appId in apps.Except(pod.Applications.Select(x => x.ApplicationId))) pod.Applications.Add(new PodApplication { ApplicationId = appId });
+        pod.Platforms.RemoveAll(x => !platforms.Contains(x.PlatformId));
+        foreach (var platformId in platforms.Except(pod.Platforms.Select(x => x.PlatformId))) pod.Platforms.Add(new PodPlatform { PlatformId = platformId });
         if (id == 0) db.Pods.Add(pod);
         await db.SaveChangesAsync(ct);
         audit.Record(nameof(Pod), pod.Id, id == 0 ? AuditActions.Create : AuditActions.Update, new { Before = before, After = Snapshot(pod) });
         await db.SaveChangesAsync(ct);
-        return RedirectWithSuccess("Pod saved.");
+        return RedirectWithSuccess("Pod saved." + (removed.Length == 0 ? "" : " Removed pod-app links: " + string.Join("; ", removed.Select(app => $"{pod.Name} → {app}")) + "."));
     }
     [HttpPost]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
@@ -74,17 +86,18 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         await db.SaveChangesAsync(ct);
         return RedirectWithSuccess("Pod deleted.");
     }
-    private Task<Pod?> Load(int id, CancellationToken ct) => db.Pods.Include(x => x.Members).Include(x => x.Applications).AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id, ct);
+    private Task<Pod?> Load(int id, CancellationToken ct) => db.Pods.Include(x => x.Members).Include(x => x.Platforms).Include(x => x.Applications).ThenInclude(x => x.SoftwareApplication).AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id, ct);
     private async Task<PodEditModel> Populate(PodEditModel model, CancellationToken ct)
     {
         model.BusinessUnits = await db.BusinessUnits.Where(x => x.IsActive || x.Id == model.BusinessUnitId).OrderBy(x => x.Name).ToListAsync(ct);
         model.People = await db.People.Where(x => x.IsActive).OrderBy(x => x.DisplayName).ToListAsync(ct);
-        model.Applications = await db.ApplicationPlatforms.Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync(ct);
+        model.Applications = await db.Applications.Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync(ct);
+        model.Platforms = await db.Platforms.Where(x => x.IsActive || model.PlatformIds.Contains(x.Id)).OrderBy(x => x.Name).ToListAsync(ct);
         var otherMemberships = await db.PodMembers.Where(m => m.PodId != model.Id && model.PersonIds.Contains(m.PersonId)).Select(m => new { m.PersonId, m.MembershipPercent }).ToListAsync(ct);
         model.MembershipWarnings = model.People.Where(p => model.PersonIds.Contains(p.Id))
             .Select(p => new { p.DisplayName, Total = otherMemberships.Where(m => m.PersonId == p.Id).Sum(m => m.MembershipPercent) + model.MembershipPercents.GetValueOrDefault(p.Id, 100m) })
             .Select(p => PodMembershipWarning.For(p.DisplayName, p.Total)).OfType<string>().ToList();
         return model;
     }
-    private static object Snapshot(Pod p) => new { p.Name, p.IsActive, p.BusinessUnitId, p.Description, PersonIds = p.Members.Select(x => x.PersonId).ToArray(), Memberships = p.Members.Select(x => new { x.PersonId, x.MembershipPercent }).ToArray(), ApplicationIds = p.Applications.Select(x => x.ApplicationPlatformId).ToArray() };
+    private static object Snapshot(Pod p) => new { p.Name, p.IsActive, p.BusinessUnitId, p.Description, PersonIds = p.Members.Select(x => x.PersonId).ToArray(), Memberships = p.Members.Select(x => new { x.PersonId, x.MembershipPercent }).ToArray(), ApplicationIds = p.Applications.Select(x => x.ApplicationId).ToArray(), PlatformIds = p.Platforms.Select(x => x.PlatformId).ToArray() };
 }

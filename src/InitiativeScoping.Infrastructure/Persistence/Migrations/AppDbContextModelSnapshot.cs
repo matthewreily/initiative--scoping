@@ -293,31 +293,6 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                     b.ToTable("AllocationTemplateLines");
                 });
 
-            modelBuilder.Entity("InitiativeScoping.Domain.Entities.ApplicationPlatform", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .UseCollation("case_insensitive");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.ToTable("ApplicationPlatforms");
-                });
-
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.AuditEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -1004,12 +979,12 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                     b.Property<int>("InitiativeId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("ApplicationPlatformId")
+                    b.Property<int>("ApplicationId")
                         .HasColumnType("integer");
 
-                    b.HasKey("InitiativeId", "ApplicationPlatformId");
+                    b.HasKey("InitiativeId", "ApplicationId");
 
-                    b.HasIndex("ApplicationPlatformId");
+                    b.HasIndex("ApplicationId");
 
                     b.ToTable("InitiativeApplications");
                 });
@@ -1144,6 +1119,21 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                     b.HasIndex("InitiativeId", "CreatedAt");
 
                     b.ToTable("InitiativeNotes");
+                });
+
+            modelBuilder.Entity("InitiativeScoping.Domain.Entities.InitiativePlatform", b =>
+                {
+                    b.Property<int>("InitiativeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlatformId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("InitiativeId", "PlatformId");
+
+                    b.HasIndex("PlatformId");
+
+                    b.ToTable("InitiativePlatforms");
                 });
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.InitiativeSourceMapping", b =>
@@ -1305,6 +1295,35 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                     b.ToTable("PhaseDateHistories");
                 });
 
+            modelBuilder.Entity("InitiativeScoping.Domain.Entities.Platform", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("case_insensitive");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Platforms");
+                });
+
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.Pod", b =>
                 {
                     b.Property<int>("Id")
@@ -1344,12 +1363,12 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                     b.Property<int>("PodId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("ApplicationPlatformId")
+                    b.Property<int>("ApplicationId")
                         .HasColumnType("integer");
 
-                    b.HasKey("PodId", "ApplicationPlatformId");
+                    b.HasKey("PodId", "ApplicationId");
 
-                    b.HasIndex("ApplicationPlatformId");
+                    b.HasIndex("ApplicationId");
 
                     b.ToTable("PodApplications");
                 });
@@ -1375,6 +1394,21 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_PodMembers_MembershipPercent", "CAST(\"MembershipPercent\" AS numeric) >= 1 AND CAST(\"MembershipPercent\" AS numeric) <= 100");
                         });
+                });
+
+            modelBuilder.Entity("InitiativeScoping.Domain.Entities.PodPlatform", b =>
+                {
+                    b.Property<int>("PodId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlatformId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PodId", "PlatformId");
+
+                    b.HasIndex("PlatformId");
+
+                    b.ToTable("PodPlatforms");
                 });
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.RateCard", b =>
@@ -1624,6 +1658,36 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("SizingConversions");
+                });
+
+            modelBuilder.Entity("InitiativeScoping.Domain.Entities.SoftwareApplication", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int?>("PlatformId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("PlatformId");
+
+                    b.ToTable("Applications");
                 });
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.UserAccount", b =>
@@ -1985,9 +2049,9 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.InitiativeApplication", b =>
                 {
-                    b.HasOne("InitiativeScoping.Domain.Entities.ApplicationPlatform", "ApplicationPlatform")
+                    b.HasOne("InitiativeScoping.Domain.Entities.SoftwareApplication", "SoftwareApplication")
                         .WithMany()
-                        .HasForeignKey("ApplicationPlatformId")
+                        .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -1997,9 +2061,9 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("ApplicationPlatform");
-
                     b.Navigation("Initiative");
+
+                    b.Navigation("SoftwareApplication");
                 });
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.InitiativeBusinessUnit", b =>
@@ -2073,6 +2137,25 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                     b.Navigation("ForecastBaseline");
 
                     b.Navigation("Initiative");
+                });
+
+            modelBuilder.Entity("InitiativeScoping.Domain.Entities.InitiativePlatform", b =>
+                {
+                    b.HasOne("InitiativeScoping.Domain.Entities.Initiative", "Initiative")
+                        .WithMany()
+                        .HasForeignKey("InitiativeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("InitiativeScoping.Domain.Entities.Platform", "Platform")
+                        .WithMany()
+                        .HasForeignKey("PlatformId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Initiative");
+
+                    b.Navigation("Platform");
                 });
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.InitiativeSourceMapping", b =>
@@ -2163,9 +2246,9 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.PodApplication", b =>
                 {
-                    b.HasOne("InitiativeScoping.Domain.Entities.ApplicationPlatform", "ApplicationPlatform")
+                    b.HasOne("InitiativeScoping.Domain.Entities.SoftwareApplication", "SoftwareApplication")
                         .WithMany()
-                        .HasForeignKey("ApplicationPlatformId")
+                        .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -2175,9 +2258,9 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("ApplicationPlatform");
-
                     b.Navigation("Pod");
+
+                    b.Navigation("SoftwareApplication");
                 });
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.PodMember", b =>
@@ -2195,6 +2278,25 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Person");
+
+                    b.Navigation("Pod");
+                });
+
+            modelBuilder.Entity("InitiativeScoping.Domain.Entities.PodPlatform", b =>
+                {
+                    b.HasOne("InitiativeScoping.Domain.Entities.Platform", "Platform")
+                        .WithMany()
+                        .HasForeignKey("PlatformId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("InitiativeScoping.Domain.Entities.Pod", "Pod")
+                        .WithMany("Platforms")
+                        .HasForeignKey("PodId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Platform");
 
                     b.Navigation("Pod");
                 });
@@ -2270,6 +2372,16 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                     b.Navigation("Discipline");
                 });
 
+            modelBuilder.Entity("InitiativeScoping.Domain.Entities.SoftwareApplication", b =>
+                {
+                    b.HasOne("InitiativeScoping.Domain.Entities.Platform", "Platform")
+                        .WithMany("Applications")
+                        .HasForeignKey("PlatformId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Platform");
+                });
+
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.ActualsImport", b =>
                 {
                     b.Navigation("Entries");
@@ -2324,11 +2436,18 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                     b.Navigation("DateHistory");
                 });
 
+            modelBuilder.Entity("InitiativeScoping.Domain.Entities.Platform", b =>
+                {
+                    b.Navigation("Applications");
+                });
+
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.Pod", b =>
                 {
                     b.Navigation("Applications");
 
                     b.Navigation("Members");
+
+                    b.Navigation("Platforms");
                 });
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.RateCard", b =>

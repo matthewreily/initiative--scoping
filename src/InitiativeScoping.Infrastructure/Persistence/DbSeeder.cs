@@ -111,19 +111,20 @@ public static class DbSeeder
 
     private static async Task SeedPodsAsync(AppDbContext db, CancellationToken ct)
     {
-        if (await db.ApplicationPlatforms.AnyAsync(ct) || await db.Pods.AnyAsync(ct)) return;
+        if (await db.Applications.AnyAsync(ct) || await db.Pods.AnyAsync(ct)) return;
         var bu = await db.BusinessUnits.FirstOrDefaultAsync(ct);
         var type = await db.ResourceTypes.FirstOrDefaultAsync(ct);
         var level = await db.SeniorityLevels.OrderBy(x => x.SortOrder).FirstOrDefaultAsync(ct);
         var cls = await db.ResourcingClasses.FirstOrDefaultAsync(x => !x.IsVendor, ct);
         if (bu is null || type is null || level is null || cls is null) return;
-        var portal = new ApplicationPlatform { Name = "Customer Portal" };
-        var platform = new ApplicationPlatform { Name = "Integration Platform" };
+        var portal = new SoftwareApplication { Name = "Customer Portal" };
+        var platform = new Platform { Name = "Integration Platform", Description = "Shared integration services" };
+        portal.Platform = platform;
         var engineer = new Person { DisplayName = "Sample Pod Engineer", BusinessUnitId = bu.Id, ResourceTypeId = type.Id, SeniorityId = level.Id, Location = "Onshore", ResourcingClassId = cls.Id };
         var analyst = new Person { DisplayName = "Sample Platform Engineer", BusinessUnitId = bu.Id, ResourceTypeId = type.Id, SeniorityId = level.Id, Location = "Onshore", ResourcingClassId = cls.Id };
         db.Pods.AddRange(
-            new Pod { Name = "Portal Pod", BusinessUnitId = bu.Id, Description = "Sample customer portal delivery pod", Members = [new PodMember { Person = engineer }], Applications = [new PodApplication { ApplicationPlatform = portal }] },
-            new Pod { Name = "Platform Pod", BusinessUnitId = bu.Id, Description = "Sample integration platform delivery pod", Members = [new PodMember { Person = analyst }, new PodMember { Person = engineer }], Applications = [new PodApplication { ApplicationPlatform = platform }] });
+            new Pod { Name = "Portal Pod", BusinessUnitId = bu.Id, Description = "Sample customer portal delivery pod", Members = [new PodMember { Person = engineer }], Platforms = [new PodPlatform { Platform = platform }], Applications = [new PodApplication { SoftwareApplication = portal }] },
+            new Pod { Name = "Platform Pod", BusinessUnitId = bu.Id, Description = "Sample integration platform delivery pod", Members = [new PodMember { Person = analyst }, new PodMember { Person = engineer }], Platforms = [new PodPlatform { Platform = platform }] });
         await db.SaveChangesAsync(ct);
     }
 

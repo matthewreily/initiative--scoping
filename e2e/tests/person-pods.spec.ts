@@ -20,8 +20,8 @@ async function assertFit(page: Page, label: string) {
   expect(fit.scrollWidth).toBeLessThanOrEqual(fit.clientWidth);
   expect(fit.left).toBeGreaterThanOrEqual(0);
   expect(fit.right).toBeLessThanOrEqual(fit.viewport);
-  const picker = await page.locator('[data-filter-picker]').evaluate(el => ({ clientWidth: el.clientWidth, scrollWidth: el.scrollWidth }));
-  expect(picker.scrollWidth).toBeLessThanOrEqual(picker.clientWidth);
+  const pickers = await page.locator('[data-filter-picker]').evaluateAll(elements => elements.map(el => ({ clientWidth: el.clientWidth, scrollWidth: el.scrollWidth })));
+  for (const picker of pickers) expect(picker.scrollWidth).toBeLessThanOrEqual(picker.clientWidth);
 }
 
 test('pod member name filter is substring based, case insensitive, keyboard accessible and preserves hidden selections', async ({ page }) => {
@@ -41,7 +41,7 @@ test('pod member name filter is substring based, case insensitive, keyboard acce
   await filter.fill('mIxEdCaSe');
   await expect(first).toBeVisible();
   await expect(second).toBeHidden();
-  await expect(page.locator('[data-filter-status]')).toHaveText(/1 of \d+ shown/);
+  await expect(page.locator('[data-filter-picker]').filter({ has: filter }).locator('[data-filter-status]')).toHaveText(/1 of \d+ shown/);
   await filter.press('Tab');
   await expect(first.getByRole('checkbox')).toBeFocused();
   await page.keyboard.press('Space');
@@ -51,7 +51,7 @@ test('pod member name filter is substring based, case insensitive, keyboard acce
   await expect(first).toBeHidden();
   await second.getByRole('checkbox').check();
   await filter.fill('no-such-roster-person');
-  await expect(page.locator('[data-filter-status]')).toHaveText(/0 of \d+ shown/);
+  await expect(page.locator('[data-filter-picker]').filter({ has: filter }).locator('[data-filter-status]')).toHaveText(/0 of \d+ shown/);
   await filter.fill('');
   await expect(first.getByRole('checkbox')).toBeChecked();
   await expect(second.getByRole('checkbox')).toBeChecked();
