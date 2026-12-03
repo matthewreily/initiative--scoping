@@ -18,24 +18,24 @@ public partial class InitiativesController
     }
 
     [HttpPost]
-    public async Task<IActionResult> UpdateApplications(int id, int[] applicationIds, int[] platformIds, CancellationToken ct)
+    public async Task<IActionResult> UpdateApplications(int id, int[] applicationIds, int[] platformIds, int[] offeredInactiveApplicationIds, int[] offeredInactivePlatformIds, CancellationToken ct)
     {
         var initiative = await LoadAsync(id, ct);
         if (initiative is null) return NotFound();
         if (!InitiativeAccess.CanEdit(currentUser, initiative)) return Forbid();
         if (!InitiativeAccess.IsScopeEditable(initiative)) return RedirectWithError(ScopeLockedMessage, id);
-        var ids = applicationIds.Distinct().ToArray();
-        if (await db.Applications.CountAsync(x => ids.Contains(x.Id) && x.IsActive, ct) != ids.Length)
-            return RedirectWithError("Choose active applications only.", id);
-        var platforms = platformIds.Distinct().ToArray();
-        if (await db.Platforms.CountAsync(x => platforms.Contains(x.Id) && x.IsActive, ct) != platforms.Length)
-            return RedirectWithError("Choose active platforms only.", id);
-        var existing = await db.InitiativeApplications.Where(x => x.InitiativeId == id).ToListAsync(ct);
+        var existing = await db.InitiativeApplications.Include(x => x.SoftwareApplication).Where(x => x.InitiativeId == id).ToListAsync(ct);
+        var existingPlatforms = await db.InitiativePlatforms.Include(x => x.Platform).Where(x => x.InitiativeId == id).ToListAsync(ct);
         var before = existing.Select(x => x.ApplicationId).ToArray();
+        var platformsBefore = existingPlatforms.Select(x => x.PlatformId).ToArray();
+        var ids = applicationIds.Concat(existing.Where(x => !x.SoftwareApplication!.IsActive && !offeredInactiveApplicationIds.Contains(x.ApplicationId)).Select(x => x.ApplicationId)).Distinct().ToArray();
+        if (await db.Applications.CountAsync(x => ids.Contains(x.Id) && (x.IsActive || before.Contains(x.Id)), ct) != ids.Length)
+            return RedirectWithError("Choose active applications only.", id);
+        var platforms = platformIds.Concat(existingPlatforms.Where(x => !x.Platform!.IsActive && !offeredInactivePlatformIds.Contains(x.PlatformId)).Select(x => x.PlatformId)).Distinct().ToArray();
+        if (await db.Platforms.CountAsync(x => platforms.Contains(x.Id) && (x.IsActive || platformsBefore.Contains(x.Id)), ct) != platforms.Length)
+            return RedirectWithError("Choose active platforms only.", id);
         db.InitiativeApplications.RemoveRange(existing.Where(x => !ids.Contains(x.ApplicationId)));
         db.InitiativeApplications.AddRange(ids.Except(before).Select(appId => new InitiativeApplication { InitiativeId = id, ApplicationId = appId }));
-        var existingPlatforms = await db.InitiativePlatforms.Where(x => x.InitiativeId == id).ToListAsync(ct);
-        var platformsBefore = existingPlatforms.Select(x => x.PlatformId).ToArray();
         db.InitiativePlatforms.RemoveRange(existingPlatforms.Where(x => !platforms.Contains(x.PlatformId)));
         db.InitiativePlatforms.AddRange(platforms.Except(platformsBefore).Select(platformId => new InitiativePlatform { InitiativeId = id, PlatformId = platformId }));
         audit.Record(nameof(Initiative), id, AuditActions.Update, new { ApplicationsBefore = before, ApplicationsAfter = ids, PlatformsBefore = platformsBefore, PlatformsAfter = platforms });

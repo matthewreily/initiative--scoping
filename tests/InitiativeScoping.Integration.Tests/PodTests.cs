@@ -162,6 +162,43 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         Assert.Contains("No active pods own", await client.GetStringAsync(page));
     }
 
+    [Fact]
+    public async Task Initiative_inactive_tags_are_visible_preserved_and_explicitly_removable()
+    {
+        var client = Client();
+        await client.GetAsync("/");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var platform = new Platform { Name = "Retired platform " + Guid.NewGuid(), IsActive = false };
+        var app = new SoftwareApplication { Name = "Retired app " + Guid.NewGuid(), IsActive = false };
+        var other = new SoftwareApplication { Name = "Unassigned retired app " + Guid.NewGuid(), IsActive = false };
+        var initiative = new Initiative { Name = "Inactive tags", CreatedBy = "dev-user", BusinessUnitId = (await db.BusinessUnits.FirstAsync()).Id };
+        db.AddRange(platform, app, other, initiative);
+        await db.SaveChangesAsync();
+        db.AddRange(new InitiativeApplication { InitiativeId = initiative.Id, ApplicationId = app.Id }, new InitiativePlatform { InitiativeId = initiative.Id, PlatformId = platform.Id });
+        await db.SaveChangesAsync();
+        var page = $"/Initiatives/DevelopmentPods/{initiative.Id}";
+        var action = $"/Initiatives/UpdateApplications/{initiative.Id}";
+        var html = await client.GetStringAsync(page);
+        Assert.Contains(app.Name, html);
+        Assert.Contains(platform.Name, html);
+        Assert.Contains("(inactive)", html);
+        Assert.DoesNotContain(other.Name, html);
+        Assert.Contains($"name=\"offeredInactiveApplicationIds\" value=\"{app.Id}\"", html);
+        Assert.Contains($"name=\"offeredInactivePlatformIds\" value=\"{platform.Id}\"", html);
+        await Post(client, page, action);
+        Assert.True(await db.InitiativeApplications.AnyAsync(x => x.InitiativeId == initiative.Id));
+        Assert.True(await db.InitiativePlatforms.AnyAsync(x => x.InitiativeId == initiative.Id));
+        await Post(client, page, action, ("applicationIds", other.Id.ToString()));
+        Assert.False(await db.InitiativeApplications.AnyAsync(x => x.InitiativeId == initiative.Id && x.ApplicationId == other.Id));
+        await Post(client, page, action, ("applicationIds", app.Id.ToString()), ("platformIds", platform.Id.ToString()), ("offeredInactiveApplicationIds", app.Id.ToString()), ("offeredInactivePlatformIds", platform.Id.ToString()));
+        Assert.True(await db.InitiativeApplications.AnyAsync(x => x.InitiativeId == initiative.Id));
+        Assert.True(await db.InitiativePlatforms.AnyAsync(x => x.InitiativeId == initiative.Id));
+        await Post(client, page, action, ("offeredInactiveApplicationIds", app.Id.ToString()), ("offeredInactivePlatformIds", platform.Id.ToString()));
+        Assert.False(await db.InitiativeApplications.AnyAsync(x => x.InitiativeId == initiative.Id));
+        Assert.False(await db.InitiativePlatforms.AnyAsync(x => x.InitiativeId == initiative.Id));
+    }
+
     [Theory]
     [InlineData(nameof(InitiativeAllocation.AllocationPercent), nameof(InitiativeAllocation.PodWrittenAllocationPercent), 6)]
     [InlineData(nameof(InitiativeAllocation.EstimatedHours), nameof(InitiativeAllocation.PodWrittenEstimatedHours), 18)]
