@@ -73,6 +73,7 @@ test('platform/app ownership filters, consistency cleanup, suggestions and publi
   await page.goto('/Pods');
   const filter = page.getByRole('searchbox', { name: 'Filter pods by name or business unit' });
   await filter.fill(pod.toUpperCase());
+  await filter.press('Enter');
   const card = page.locator('section.card', { hasText: pod });
   await expect(card).toBeVisible();
   await expect(card).toContainText('33.33%');
@@ -80,8 +81,10 @@ test('platform/app ownership filters, consistency cleanup, suggestions and publi
   await expect(card).toContainText(standalone);
   await expect(card.getByRole('link', { name: 'Edit', exact: true })).toBeVisible();
   await filter.fill('not-a-real-pod');
+  await filter.press('Enter');
   await expect(card).toBeHidden();
   await filter.fill(bu!);
+  await filter.press('Enter');
   await expect(card).toBeVisible();
   await fit(page, 'PODS_DIRECTORY_FIT 1024');
   await page.screenshot({ path: testInfo.outputPath('pods-directory-1024.png'), fullPage: true });

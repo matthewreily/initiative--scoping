@@ -1,0 +1,11 @@
+@model PodReportsModel
+<form method="get" class="mb-3">
+    <label for="pod-filter" class="form-label">Filter pods by name or business unit</label>
+    <div class="d-flex flex-wrap gap-2">
+        <input id="pod-filter" name="filter" value="@Model.Filter" type="search" class="form-control flex-grow-1 w-auto" />
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <a href="@Url.Action()" class="btn btn-outline-secondary">Clear</a>
+    </div>
+</form>
+<p class="small text-muted" role="status">@Model.Pods.Count active pod(s) match.</p>
+@if (Model.Pods.Count == 0) { <p>No pods match the filter.</p> }

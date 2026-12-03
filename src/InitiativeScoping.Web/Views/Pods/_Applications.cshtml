@@ -1,0 +1,10 @@
+@model PodReportRow
+<h3 class="h6">Platforms and applications</h3>
+@foreach (var platform in Model.Platforms)
+{
+    <h4 class="h6">@platform.Name</h4>
+    <ul>@foreach (var app in platform.Applications) { <li>@app</li> }</ul>
+}
+@if (Model.Platforms.Count == 0) { <p class="text-muted">No platforms.</p> }
+<h4 class="h6">Standalone applications</h4>
+<ul>@foreach (var app in Model.StandaloneApplications) { <li>@app</li> }</ul>
