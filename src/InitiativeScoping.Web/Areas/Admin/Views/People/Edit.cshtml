@@ -5,7 +5,7 @@
 }
 <h2 class="h4">@ViewData["Title"]</h2>
 <form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@(isNew ? null : Model.Id)" method="post" class="col-md-6">
-    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div asp-validation-summary="All" class="text-danger" role="alert" data-person-validation-summary></div>
     <div class="mb-3">
         <label asp-for="DisplayName" class="form-label"></label>
         <input asp-for="DisplayName" class="form-control" />
@@ -53,28 +53,37 @@
     </div>
     <fieldset class="mb-3" data-filter-picker>
         <legend class="h6">Development pods</legend>
-        @if (!isNew)
-        {
-            var total = Model.PodMembershipPercents.Values.Sum();
+        @{
+            var total = Model.PodIds.Distinct().Sum(id => Model.PodMembershipPercents.GetValueOrDefault(id, 100m));
             var warning = PodMembershipWarning.For(Model.DisplayName, total);
-            <p class="@(warning is null ? "small text-muted" : "alert alert-warning") text-break" role="status">@(warning ?? $"{total:0.##}% total membership across pods.")</p>
         }
-        <p class="form-text">New memberships start at 100%. Retained memberships keep their percentage; edit percentages on the pod page.</p>
+        <p class="@(warning is null ? "small text-muted" : "alert alert-warning") text-break" data-pod-membership-total role="status" aria-live="polite">@(warning ?? $"{total:0.##}% total membership across pods.")</p>
+        <p class="form-text">Membership % is 1–100, with up to two decimals. New memberships start at 100%. Changing membership does not change existing allocations; re-sync the pod to update seats.</p>
         <label for="pod-filter" class="form-label">Filter pods</label>
         <div class="d-flex flex-wrap gap-3 mb-2">
-            <label><input type="checkbox" data-filter-assigned-only aria-controls="person-pods" /> Assigned only</label>
+            <label><input asp-for="PodsAssignedOnly" data-filter-assigned-only aria-controls="person-pods" /> Assigned only</label>
             <span class="small text-muted" data-filter-assigned-count role="status" aria-live="polite"></span>
         </div>
-        <input id="pod-filter" type="search" class="form-control mb-2" data-filter-query aria-controls="person-pods" />
+        <input asp-for="PodFilter" id="pod-filter" type="search" class="form-control mb-2" data-filter-query aria-controls="person-pods" />
         <p class="small text-muted" data-filter-status role="status" aria-live="polite"></p>
         <span asp-validation-for="PodIds" class="text-danger"></span>
         <div id="person-pods">
         @foreach (var pod in Model.PodOptions)
         {
-            <div class="mb-2 text-break" data-filter-name="@pod.Name">
-                <label><input type="checkbox" name="PodIds" value="@pod.Id" checked="@Model.PodIds.Contains(pod.Id)" /> @pod.Name @(!pod.IsActive ? "(inactive)" : "")</label>
-                <span class="small">— @Model.PodMembershipPercents.GetValueOrDefault(pod.Id, 100m).ToString("0.##")%</span>
-                <a asp-controller="Pods" asp-action="Edit" asp-route-id="@pod.Id" class="small" aria-label="Edit membership percentages for @pod.Name">Edit %</a>
+            <div class="row g-2 mx-0 align-items-center mb-2 text-break" data-filter-name="@pod.Name" data-person-pod>
+                <div class="col-7">
+                    @if (Model.OriginalPodMembershipPercents.ContainsKey(pod.Id))
+                    {
+                        <input asp-for="OriginalPodMembershipPercents[pod.Id]" type="hidden" />
+                    }
+                    <label><input type="checkbox" name="PodIds" value="@pod.Id" checked="@Model.PodIds.Contains(pod.Id)" /> @pod.Name @(!pod.IsActive ? "(inactive)" : "")</label>
+                    <a asp-controller="Pods" asp-action="Edit" asp-route-id="@pod.Id" class="small" aria-label="Open pod @pod.Name">Open pod</a>
+                </div>
+                <div class="col-5" data-pod-percent hidden="@(!Model.PodIds.Contains(pod.Id))">
+                    <label for="pod-percent-@pod.Id" class="small">Membership %</label>
+                    <input asp-for="PodMembershipPercents[pod.Id]" asp-format="{0:0.##}" id="pod-percent-@pod.Id" type="number" min="1" max="100" step="any" required disabled="@(!Model.PodIds.Contains(pod.Id))" class="form-control form-control-sm" aria-label="Membership % for @pod.Name" />
+                    <span asp-validation-for="PodMembershipPercents[pod.Id]" class="text-danger"></span>
+                </div>
             </div>
         }
         </div>
@@ -89,6 +98,7 @@
 @section Scripts {
     <partial name="/Views/Shared/_ValidationScriptsPartial.cshtml" />
     <script src="~/js/filter-picker.js" asp-append-version="true"></script>
+    <script src="~/js/person-pod-membership.js" asp-append-version="true"></script>
     <script>
         (function () {
             const cls = document.getElementById('ResourcingClassId'), wrap = document.getElementById('vendor-wrap'), vendor = document.getElementById('VendorId');

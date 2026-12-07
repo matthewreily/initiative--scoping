@@ -30,7 +30,7 @@ On an initiative, use **Assign pod / Application tags** beside Add allocation to
 
 The PostgreSQL catalog-split migration replaces the old combined catalog and its ownership/tag links with empty catalogs and links (no production catalog data exists). Pods, memberships, allocations and pod-write snapshots are retained. Back up before migrating; rollback cannot recover discarded catalog data. SQLite uses the new model on a fresh database; recreate disposable development databases after pulling this schema change.
 
-Members have a **membership %** (1–100, default 100), editable on the pod's admin page. A warning highlights totals over 100% across pods without blocking saves. Assignment previews each member's effective allocation: chosen pod % × membership % (50% × 40% = 20%). Hours use that effective percentage and the phase's working calendar.
+Members have a **membership %** (1–100, default 100), editable on the pod's admin page or inline in the person's Create/Edit pod picker. The person picker accepts up to two decimal places, shows a live total, preserves existing inactive memberships, and retains selections, percentages and filters on validation errors. A warning highlights totals over 100% across pods without blocking saves. Membership edits are audited and do not change existing allocations; use **Re-sync** to update seats. Assignment previews each member's effective allocation: chosen pod % × membership % (50% × 40% = 20%). Hours use that effective percentage and the phase's working calendar.
 
 Effective allocation is rounded to two decimal places before calculating hours, matching its stored precision (33.33% × 50% becomes 16.67%). Pod-write snapshots use the same precision as the allocation values.
 

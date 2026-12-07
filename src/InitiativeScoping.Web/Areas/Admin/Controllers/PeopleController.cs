@@ -74,7 +74,7 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         db.People.Add(person);
         await db.SaveChangesAsync(ct);
-        var membershipTotal = await UpdatePods(person.Id, model.PodIds, ct);
+        var membershipTotal = await UpdatePods(person.Id, model.PodIds, model.PodMembershipPercents, model.OriginalPodMembershipPercents, ct);
         audit.Record(nameof(Person), person.Id, AuditActions.Create, Snapshot(person));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -132,7 +132,7 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
         person.ResourcingClassId = model.ResourcingClassId;
         person.VendorId = await VendorForAsync(model, ct);
         person.IsActive = model.IsActive;
-        var membershipTotal = await UpdatePods(person.Id, model.PodIds, ct);
+        var membershipTotal = await UpdatePods(person.Id, model.PodIds, model.PodMembershipPercents, model.OriginalPodMembershipPercents, ct);
         audit.Record(nameof(Person), person.Id, AuditActions.Update, new { Before = before, After = Snapshot(person) });
         await db.SaveChangesAsync(ct);
         return RedirectWithSuccess($"Person '{person.DisplayName}' updated. Existing actuals keep their calculated cost; re-map an entry to re-price it." + PodMembershipWarning.AfterSave(person.DisplayName, membershipTotal));
@@ -352,6 +352,21 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
     private async Task Validate(PersonEditModel model, CancellationToken ct)
     {
         var pods = model.PodIds.Distinct().ToArray();
+        var memberships = await db.PodMembers.Include(m => m.Pod).Where(m => m.PersonId == model.Id).ToDictionaryAsync(m => m.PodId, ct);
+        foreach (var podId in pods)
+        {
+            if (!model.PodMembershipPercents.TryGetValue(podId, out var percent)) continue;
+            if (percent < 1 || percent > 100 || decimal.Round(percent, 2) != percent)
+                ModelState.AddModelError($"PodMembershipPercents[{podId}]", "Membership % must be between 1 and 100 with at most two decimal places.");
+            var membership = memberships.GetValueOrDefault(podId);
+            if (model.OriginalPodMembershipPercents.TryGetValue(podId, out var original))
+            {
+                if (percent != original && membership?.MembershipPercent != original)
+                    ModelState.AddModelError(string.Empty, $"Membership % for '{membership?.Pod?.Name ?? $"pod {podId}"}' changed elsewhere. Reload the form and review the latest value before saving.");
+            }
+            else if (membership is not null && percent != membership.MembershipPercent)
+                ModelState.AddModelError(string.Empty, $"Membership % for '{membership.Pod!.Name}' needs its original value. Reload the form before changing it.");
+        }
         if (await db.Pods.CountAsync(p => pods.Contains(p.Id) && (p.IsActive || p.Members.Any(m => m.PersonId == model.Id)), ct) != pods.Length)
         {
             ModelState.AddModelError(nameof(model.PodIds), "Choose active pods or retain existing inactive memberships.");
@@ -429,14 +444,18 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
 
     private async Task<PersonEditModel> PopulatePods(PersonEditModel model, CancellationToken ct, bool loadSelection = false)
     {
-        model.PodMembershipPercents = await db.PodMembers.Where(m => m.PersonId == model.Id).ToDictionaryAsync(m => m.PodId, m => m.MembershipPercent, ct);
-        if (loadSelection) model.PodIds = model.PodMembershipPercents.Keys.ToArray();
-        var assigned = model.PodMembershipPercents.Keys.ToArray();
+        var memberships = await db.PodMembers.Where(m => m.PersonId == model.Id).ToDictionaryAsync(m => m.PodId, m => m.MembershipPercent, ct);
+        if (loadSelection) model.PodIds = memberships.Keys.ToArray();
+        foreach (var membership in memberships)
+            model.OriginalPodMembershipPercents.TryAdd(membership.Key, membership.Value);
+        var assigned = memberships.Keys.ToArray();
         model.PodOptions = await db.Pods.Where(p => p.IsActive || assigned.Contains(p.Id)).OrderBy(p => p.Name).ToListAsync(ct);
+        foreach (var pod in model.PodOptions)
+            model.PodMembershipPercents.TryAdd(pod.Id, memberships.GetValueOrDefault(pod.Id, 100m));
         return model;
     }
 
-    private async Task<decimal> UpdatePods(int personId, int[] podIds, CancellationToken ct)
+    private async Task<decimal> UpdatePods(int personId, int[] podIds, Dictionary<int, decimal> percents, Dictionary<int, decimal> originals, CancellationToken ct)
     {
         var selected = podIds.ToHashSet();
         var pods = await db.Pods.Include(p => p.Members)
@@ -444,10 +463,13 @@ public partial class PeopleController(AppDbContext db, IAuditLog audit) : AdminC
         foreach (var pod in pods)
         {
             var membership = pod.Members.SingleOrDefault(m => m.PersonId == personId);
-            if (selected.Contains(pod.Id) == (membership is not null)) continue;
+            var percent = percents.GetValueOrDefault(pod.Id, membership?.MembershipPercent ?? 100m);
+            if (selected.Contains(pod.Id) && originals.TryGetValue(pod.Id, out var original) && percent == original) continue;
+            if (selected.Contains(pod.Id) ? membership?.MembershipPercent == percent : membership is null) continue;
             var before = pod.Members.Select(m => new { m.PersonId, m.MembershipPercent }).ToArray();
-            if (membership is not null) pod.Members.Remove(membership);
-            else pod.Members.Add(new PodMember { PersonId = personId, MembershipPercent = 100m });
+            if (!selected.Contains(pod.Id)) pod.Members.Remove(membership!);
+            else if (membership is not null) membership.MembershipPercent = percent;
+            else pod.Members.Add(new PodMember { PersonId = personId, MembershipPercent = percent });
             audit.Record(nameof(Pod), pod.Id, AuditActions.Update, new
             {
                 Operation = "PersonMembership", PersonId = personId,
