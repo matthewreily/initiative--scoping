@@ -65,7 +65,7 @@ public class CatalogMergeTests
         if (expected.Length == 0)
         {
             var response = await h.Client.PostAsync($"/Initiatives/ApplySize/{g.Initiative.Id}",
-                new FormUrlEncodedContent([Hidden(html).First(x => x.Key == "__RequestVerificationToken"), new("SizeKey", g.Template.SizeKey)]));
+                new FormUrlEncodedContent([Hidden(html).First(x => x.Key == "__RequestVerificationToken")]));
             Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
             var error = await h.Client.GetStringAsync(response.Headers.Location!);
             Assert.Contains("Location field is required", error);
