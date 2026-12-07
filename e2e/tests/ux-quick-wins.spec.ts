@@ -2,6 +2,38 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 for (const theme of ['light', 'dark']) {
+  test('shared actions and green metrics have AA contrast in ' + theme + ' mode', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(theme => {
+      document.documentElement.setAttribute('data-bs-theme', theme);
+      const probe = document.createElement('section');
+      probe.id = 'contrast-probes';
+      for (const kind of ['primary', 'secondary', 'success', 'danger', 'warning', 'info']) {
+        const button = document.createElement('button');
+        button.className = 'btn btn-outline-' + kind;
+        button.textContent = kind;
+        probe.append(button);
+      }
+      const secondary = document.createElement('button');
+      secondary.className = 'btn btn-secondary';
+      secondary.textContent = 'Secondary';
+      const metric = document.createElement('span');
+      metric.className = 'text-success';
+      metric.textContent = 'Favorable variance';
+      probe.append(secondary, metric);
+      document.body.prepend(probe);
+    }, theme);
+    for (const state of ['normal', 'hover', 'focus', 'active']) {
+      for (const button of await page.locator('#contrast-probes button').all()) {
+        if (state === 'hover') await button.hover();
+        if (state === 'focus') { await page.mouse.move(0, 0); await button.focus(); }
+        if (state === 'active') await button.evaluate(el => el.classList.add('active'));
+        const results = await new AxeBuilder({ page }).include('#contrast-probes').withRules(['color-contrast']).analyze();
+        expect(results.violations, theme + ' actions ' + state).toEqual([]);
+      }
+    }
+  });
+
   test('Help has AA contrast in every state in ' + theme + ' mode', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 900 });
     await page.goto('/');

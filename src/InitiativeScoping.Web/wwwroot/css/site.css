@@ -65,6 +65,13 @@ body {
   --bs-link-hover-color: #1e40af;
   --bs-link-color-rgb: 29, 78, 216;
   --bs-link-hover-color-rgb: 30, 64, 175;
+  --is-action-primary: #1d4ed8;
+  --is-action-secondary: #515b66;
+  --is-action-success: #146c43;
+  --is-action-danger: #b02a37;
+  --is-action-warning: #805400;
+  --is-action-info: #087185;
+  --is-on-action: #fff;
 }
 
 /* Dark theme: Bootstrap 5.3 swaps its own variables on [data-bs-theme=dark]; these are ours. */
@@ -83,7 +90,45 @@ body {
   --bs-link-hover-color: #a3c6ff;
   --bs-link-color-rgb: 127, 176, 255;
   --bs-link-hover-color-rgb: 163, 198, 255;
+  --is-action-primary: #7fb0ff;
+  --is-action-secondary: #b6c0ce;
+  --is-action-success: #75d6a4;
+  --is-action-danger: #ff9ca6;
+  --is-action-warning: #ffd66e;
+  --is-action-info: #70d5eb;
+  --is-on-action: #12161b;
 }
+
+.btn-outline-primary { --is-action: var(--is-action-primary); }
+.btn-outline-secondary { --is-action: var(--is-action-secondary); }
+.btn-outline-success { --is-action: var(--is-action-success); }
+.btn-outline-danger { --is-action: var(--is-action-danger); }
+.btn-outline-warning { --is-action: var(--is-action-warning); }
+.btn-outline-info { --is-action: var(--is-action-info); }
+.btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-danger, .btn-outline-warning, .btn-outline-info {
+  --bs-btn-color: var(--is-action);
+  --bs-btn-border-color: var(--is-action);
+  --bs-btn-hover-color: var(--is-on-action);
+  --bs-btn-hover-bg: var(--is-action);
+  --bs-btn-hover-border-color: var(--is-action);
+  --bs-btn-active-color: var(--is-on-action);
+  --bs-btn-active-bg: var(--is-action);
+  --bs-btn-active-border-color: var(--is-action);
+}
+.btn-secondary {
+  --bs-btn-color: var(--is-on-action);
+  --bs-btn-bg: var(--is-action-secondary);
+  --bs-btn-border-color: var(--is-action-secondary);
+  --bs-btn-hover-color: var(--is-on-action);
+  --bs-btn-hover-bg: var(--is-action-secondary);
+  --bs-btn-hover-border-color: var(--is-action-secondary);
+  --bs-btn-active-color: var(--is-on-action);
+  --bs-btn-active-bg: var(--is-action-secondary);
+  --bs-btn-active-border-color: var(--is-action-secondary);
+}
+.text-success { color: var(--is-action-success) !important; }
+.text-secondary { color: var(--is-action-secondary) !important; }
+.text-danger { color: var(--is-action-danger) !important; }
 [data-bs-theme=dark] .bg-light, [data-bs-theme=dark] .text-bg-light, [data-bs-theme=dark] .table-light,
 [data-bs-theme=dark] .table-light > th, [data-bs-theme=dark] .table-light > td {
   background-color: var(--is-surface-muted) !important; color: var(--bs-body-color) !important;
