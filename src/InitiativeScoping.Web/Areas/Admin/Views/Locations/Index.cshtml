@@ -1,0 +1,32 @@
+@model IReadOnlyList<LocationUsage>
+@{
+    ViewData["Title"] = "Locations";
+}
+<h2 class="h4">Locations</h2>
+<p class="text-muted">Distinct values, matched case-insensitively after trimming. Merge updates live usage only; frozen baseline values remain historical and cannot be selected as sources.</p>
+<div data-filter-picker>
+    <label for="location-search" class="form-label">Filter locations</label>
+    <input id="location-search" type="search" class="form-control mb-2" data-filter-query />
+    <p class="small text-muted" data-filter-status aria-live="polite"></p>
+    <div class="row g-3">
+        @foreach (var item in Model)
+        {
+            <div class="col-12 col-xl-6" data-filter-name="@item.Value">
+                <article class="border rounded p-3 h-100">
+                    <h3 class="h6 text-break">@item.Value</h3>
+                    <dl class="row mb-0 small">
+                        <dt class="col-8">Rate-card entries</dt><dd class="col-4">@item.Rates</dd>
+                        <dt class="col-8">People</dt><dd class="col-4">@item.People</dd>
+                        <dt class="col-8">Allocations</dt><dd class="col-4">@item.Allocations</dd>
+                        <dt class="col-8">Frozen baseline lines (unchanged)</dt><dd class="col-4">@item.Frozen</dd>
+                    </dl>
+                    @if (item.Live == 0) { <span class="badge bg-secondary">Historical only</span> }
+                </article>
+            </div>
+        }
+    </div>
+    @if (Model.Count == 0) { <p>No locations are in use yet.</p> }
+</div>
+@section Scripts {
+    <script src="~/js/filter-picker.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,74 @@
+@model CatalogMergeModel
+@{
+    ViewData["Title"] = $"Merge {Model.Label}";
+}
+<div class="mb-3"><a asp-controller="@Model.Request.Catalog" asp-action="Index">Back to @Model.Label</a></div>
+<h2 class="h4">Merge @Model.Label</h2>
+<p>Choose one or more source values and one target to keep. Preview all changes before confirming. Sources become inactive; frozen history is never rewritten.</p>
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+<form asp-action="Preview" method="post" data-catalog-merge>
+    <input type="hidden" name="Catalog" value="@Model.Request.Catalog" />
+    @if (Model.IsLocation)
+    {
+        <div class="mb-3">
+            <label class="form-label" for="target-location">Location to keep (existing or new)</label>
+            <input id="target-location" name="TargetLocation" value="@Model.Request.TargetLocation" class="form-control" list="location-options" maxlength="100" required aria-describedby="location-help" />
+            <datalist id="location-options">
+                @foreach (var location in Model.Locations) { <option value="@location.Value"></option> }
+            </datalist>
+            <div id="location-help" class="form-text">1–100 characters. Case and surrounding spaces are ignored when matching. Live case/space variants of the target will be normalized to this spelling.</div>
+        </div>
+    }
+    else
+    {
+        <div class="mb-3">
+            <label for="merge-target" class="form-label">Value to keep</label>
+            <select id="merge-target" name="TargetId" class="form-select" required data-merge-target>
+                <option value="">Choose an active target…</option>
+                @foreach (var option in Model.Options.Where(x => x.IsActive))
+                {
+                    <option value="@option.Id" selected="@(option.Id == Model.Request.TargetId)" data-kind="@option.IsVendor?.ToString()">@option.Name</option>
+                }
+            </select>
+        </div>
+    }
+    <fieldset class="mb-3" data-filter-picker>
+        <legend class="h6">Source values</legend>
+        <label for="merge-filter" class="form-label small">Filter source values</label>
+        <input id="merge-filter" type="search" class="form-control mb-2" data-filter-query />
+        <div class="small text-muted mb-2" data-filter-status aria-live="polite"></div>
+        <div class="border rounded p-3" style="max-height:28rem;overflow-y:auto;overflow-wrap:anywhere">
+            @if (Model.IsLocation)
+            {
+                var i = 0;
+                foreach (var location in Model.Locations.Where(x => x.Live > 0))
+                {
+                    <div class="form-check mb-2" data-filter-name="@location.Value">
+                        <input id="source-location-@i" class="form-check-input" type="checkbox" name="SourceLocations" value="@location.Value" checked="@Model.Request.SourceLocations.Contains(location.Value, StringComparer.OrdinalIgnoreCase)" data-merge-location-source />
+                        <label class="form-check-label" for="source-location-@i">@location.Value <span class="text-muted">(@location.Live live uses, @location.Frozen frozen)</span></label>
+                    </div>
+                    i++;
+                }
+            }
+            else
+            {
+                @foreach (var option in Model.Options)
+                {
+                    <div class="form-check mb-2" data-filter-name="@option.Name">
+                        <input id="source-@option.Id" class="form-check-input" type="checkbox" name="SourceIds" value="@option.Id" checked="@Model.Request.SourceIds.Contains(option.Id)" disabled="@option.Protected" data-merge-source data-kind="@option.IsVendor?.ToString()" data-protected="@option.Protected.ToString().ToLowerInvariant()" />
+                        <label class="form-check-label" for="source-@option.Id">@option.Name @(option.IsActive ? "" : "(inactive)") @(option.Protected ? "— seeded class: target only" : "")</label>
+                    </div>
+                }
+            }
+        </div>
+        <p class="form-text">A target cannot also be a source. Resourcing classes must have the same vendor requirements.</p>
+    </fieldset>
+    <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-primary" type="submit">Preview merge</button>
+        <a class="btn btn-outline-secondary" asp-controller="@Model.Request.Catalog" asp-action="Index">Cancel</a>
+    </div>
+</form>
+@section Scripts {
+    <script src="~/js/filter-picker.js" asp-append-version="true"></script>
+    <script src="~/js/catalog-merge.js" asp-append-version="true"></script>
+}

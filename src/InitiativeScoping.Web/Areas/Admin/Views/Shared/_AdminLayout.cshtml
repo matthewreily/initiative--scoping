@@ -16,6 +16,7 @@
             ("Vendors", "Vendors"),
             ("Platforms", "Platforms"),
             ("Applications", "Applications"),
+            ("Locations", "Locations"),
             ("Pods", "Development Pods"),
             ("People", "People")
         }),
@@ -35,7 +36,7 @@
         })
     };
 }
-<div class="row g-4">
+<div class="row g-4 @(current is "CatalogMerge" or "Locations" ? "mx-0" : "")">
     <aside class="col-lg-2 admin-sidebar">
         <h1 class="h6 text-uppercase text-muted mb-3">Administration</h1>
         <nav class="admin-nav" aria-label="Administration">
@@ -73,6 +74,12 @@
                     }
                 </ol>
             </nav>
+        }
+        @if (isIndex && InitiativeScoping.Web.Areas.Admin.Controllers.CatalogMergePlanner.Known(current))
+        {
+            <div class="d-flex justify-content-end mb-2">
+                <a class="btn btn-secondary btn-sm" asp-area="Admin" asp-controller="CatalogMerge" asp-action="Index" asp-route-catalog="@current">Merge</a>
+            </div>
         }
         @RenderBody()
     </div>
