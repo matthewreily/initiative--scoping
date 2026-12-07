@@ -1,6 +1,14 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { createInitiative, uniqueName, applySize } from './helpers';
+
+async function settleTransitions(page: Page) {
+  await page.evaluate(async () => {
+    await Promise.all(document.getAnimations()
+      .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+      .map(animation => animation.finished.catch(() => {})));
+  });
+}
 
 test('People CSV tools collapse without hiding import feedback', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
@@ -46,6 +54,7 @@ test('page-size links expose the current choice and People status dots are named
 
 for (const theme of ['light', 'dark']) {
   test('shared actions and green metrics have AA contrast in ' + theme + ' mode', async ({ page }) => {
+    test.setTimeout(120_000);
     await page.goto('/');
     await page.evaluate(theme => {
       document.documentElement.setAttribute('data-bs-theme', theme);
@@ -71,6 +80,7 @@ for (const theme of ['light', 'dark']) {
         if (state === 'hover') await button.hover();
         if (state === 'focus') { await page.mouse.move(0, 0); await button.focus(); }
         if (state === 'active') await button.evaluate(el => el.classList.add('active'));
+        await settleTransitions(page);
         const results = await new AxeBuilder({ page }).include('#contrast-probes').withRules(['color-contrast']).analyze();
         expect(results.violations, theme + ' actions ' + state).toEqual([]);
       }
@@ -86,6 +96,7 @@ for (const theme of ['light', 'dark']) {
       if (state === 'hover') await help.hover();
       if (state === 'focus') { await page.mouse.move(0, 0); await help.focus(); }
       if (state === 'expanded') await help.click();
+      await settleTransitions(page);
       const results = await new AxeBuilder({ page }).include('#help-menu').withRules(['color-contrast']).analyze();
       expect(results.violations, theme + ' Help ' + state).toEqual([]);
     }
@@ -129,6 +140,7 @@ for (const theme of ['light', 'dark']) {
     const id = await createInitiative(page, uniqueName('Contrast coverage'));
     await applySize(page);
     async function scan(label: string) {
+      await settleTransitions(page);
       const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       const violations = result.violations.filter(v => ['color-contrast', 'label', 'select-name', 'button-name'].includes(v.id) || v.id.startsWith('aria-'));
       const summary = violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary })) }));

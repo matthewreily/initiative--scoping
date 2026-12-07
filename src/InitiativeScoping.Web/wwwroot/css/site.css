@@ -72,6 +72,7 @@ body {
   --is-action-warning: #805400;
   --is-action-info: #087185;
   --is-on-action: #fff;
+  --bs-code-color: #9b2460;
 }
 
 /* Dark theme: Bootstrap 5.3 swaps its own variables on [data-bs-theme=dark]; these are ours. */
@@ -97,6 +98,7 @@ body {
   --is-action-warning: #ffd66e;
   --is-action-info: #70d5eb;
   --is-on-action: #12161b;
+  --bs-code-color: #f19ac2;
 }
 
 .btn-outline-primary { --is-action: var(--is-action-primary); }
