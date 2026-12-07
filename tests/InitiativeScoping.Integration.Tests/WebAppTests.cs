@@ -6,6 +6,8 @@ namespace InitiativeScoping.Integration.Tests;
 
 public class WebAppFactory : WebApplicationFactory<Program>
 {
+    static WebAppFactory() => Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "1");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
