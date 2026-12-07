@@ -212,6 +212,8 @@ public class SizingIndexModel
 public class PersonEditModel
 {
     public int[] PodIds { get; set; } = [];
+    public string? PodFilter { get; set; }
+    public bool PodsAssignedOnly { get; set; }
     public List<Pod> PodOptions { get; set; } = [];
     public Dictionary<int, decimal> PodMembershipPercents { get; set; } = [];
     public int Id { get; set; }
