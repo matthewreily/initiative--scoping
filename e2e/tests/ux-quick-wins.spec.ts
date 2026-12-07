@@ -1,4 +1,21 @@
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+for (const theme of ['light', 'dark']) {
+  test('Help has AA contrast in every state in ' + theme + ' mode', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto('/');
+    await page.evaluate(theme => document.documentElement.setAttribute('data-bs-theme', theme), theme);
+    const help = page.getByRole('button', { name: 'Help', exact: true });
+    for (const state of ['normal', 'hover', 'focus', 'expanded']) {
+      if (state === 'hover') await help.hover();
+      if (state === 'focus') { await page.mouse.move(0, 0); await help.focus(); }
+      if (state === 'expanded') await help.click();
+      const results = await new AxeBuilder({ page }).include('#help-menu').withRules(['color-contrast']).analyze();
+      expect(results.violations, theme + ' Help ' + state).toEqual([]);
+    }
+  });
+}
 
 test('sizing lines keep row-specific names after adding and removing lines', async ({ page }) => {
   await page.goto('/Admin/Sizing');

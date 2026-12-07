@@ -122,6 +122,8 @@ body {
 .navbar .nav-link { color: var(--is-text-strong); border-radius: var(--is-radius); padding: .4rem .7rem; }
 .navbar .nav-link:hover { background: var(--is-surface-muted); color: var(--bs-body-color); }
 .navbar .nav-link.active { background: var(--is-active-bg); color: var(--bs-link-color); font-weight: 600; }
+.navbar #help-menu { color: var(--is-text-strong); }
+.navbar #help-menu:hover, .navbar #help-menu:focus, .navbar #help-menu[aria-expanded=true] { color: var(--bs-body-color); background-color: var(--is-surface-muted); }
 .theme-toggle .dropdown-item.active { font-weight: 600; }
 
 main > h1, main .h3:first-child { margin-bottom: .75rem; }
