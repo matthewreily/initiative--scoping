@@ -1204,7 +1204,7 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
 
     // ----- Relative sizing -----
 
-    private async Task<IActionResult> ApplySizeCore(int id, ApplySizeModel model, string? expectedFingerprint, CancellationToken ct, bool forcePreview = false)
+    private async Task<IActionResult> ApplySizeCore(int id, ApplySizeModel model, string? expectedFingerprint, CancellationToken ct, bool forcePreview = false, string? previewError = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var initiative = await LoadAsync(id, ct);
@@ -1420,6 +1420,8 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
                 ModelState.Clear();
                 ModelState.AddModelError("", "Data changed since this preview. Review the updated preview and confirm again.");
             }
+            if (previewError is not null)
+                ModelState.AddModelError("", previewError);
             return View("ApplySizePreview", new ApplySizePreviewModel(id, initiative.Name, model,
                 removed, SizingRows(db.ChangeTracker.Entries<InitiativeAllocation>().Where(e => e.State == EntityState.Added).Select(e => e.Entity), true),
                 SizingProtector.Protect(fingerprint), initiative.PlanningMode == PlanningMode.FixedDuration, costs));

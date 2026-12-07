@@ -207,6 +207,41 @@ public class ApplySizePreviewTests
         Assert.Equal(before, await State(factory, id));
     }
 
+    [Fact]
+    public async Task Failed_write_rolls_back_and_renders_a_retryable_preview_with_selections_and_error()
+    {
+        await using var factory = new SizingFactory(false);
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var id = await Seed(factory, true);
+        var fields = Request();
+        fields["Location"] = "Offshore";
+        fields["__RequestVerificationToken"] = Fields(await client.GetStringAsync($"/Initiatives/Details/{id}"))["__RequestVerificationToken"];
+        var response = await client.PostAsync($"/Initiatives/ApplySize/{id}", new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var preview = await response.Content.ReadAsStringAsync();
+        var before = await State(factory, id);
+        using (var scope = factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER reject_apply_size BEFORE INSERT ON InitiativeAllocations
+                BEGIN SELECT RAISE(ABORT, 'test sizing write failure'); END;
+                """);
+        var failed = await Confirm(client, id, preview);
+        Assert.Equal(HttpStatusCode.OK, failed.StatusCode);
+        var retry = await failed.Content.ReadAsStringAsync();
+        Assert.Contains("could not be saved safely", retry);
+        Assert.Contains("Confirm Apply Size", retry);
+        Assert.Contains("Allocations to remove (1)", retry);
+        Assert.Contains("Allocations to create (6)", retry);
+        var originalFields = Fields(preview);
+        var retryFields = Fields(retry);
+        foreach (var key in new[] { "Method", "SizeKey", "Location", "BusinessUnitId", "ResourcingClassId", "VendorId", "Replace" })
+            Assert.Equal(originalFields[key], retryFields[key]);
+        Assert.Equal(before, await State(factory, id));
+        using (var scope = factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlRawAsync("DROP TRIGGER reject_apply_size;");
+        Assert.Equal(HttpStatusCode.Redirect, (await Confirm(client, id, retry)).StatusCode);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

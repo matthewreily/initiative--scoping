@@ -37,8 +37,8 @@ public partial class InitiativesController
                 .LogWarning(ex, "Apply Size could not commit safely for initiative {InitiativeId}", id);
             db.ChangeTracker.Clear();
             ModelState.Clear();
-            ModelState.AddModelError("", "The plan could not be saved safely; data may have changed. Review this fresh preview.");
-            return await ApplySizeCore(id, model, null, ct, forcePreview: true);
+            return await ApplySizeCore(id, model, null, ct, forcePreview: true,
+                previewError: "The plan could not be saved safely; data may have changed. Review this fresh preview.");
         }
     }
 
