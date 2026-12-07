@@ -27,12 +27,13 @@ test.describe('Team tab user picker', () => {
     await option.click();
     await expect(search).toHaveValue(`${name} (pat.${tag}@example.com)`);
 
-    await pane.locator('#role').selectOption({ label: 'Contributor' });
+    await expect(pane.locator('#role option:checked')).toHaveText('Contributor');
     await pane.getByRole('button', { name: 'Add' }).click();
     await expect(page).toHaveURL(new RegExp(`/Initiatives/Details/${id}`));
     await expect(page.locator('main')).toContainText(`${name}`);
     await page.getByRole('tab', { name: /Team/ }).click();
     await expect(pane.locator('table')).toContainText(name);
+    await expect(pane.locator('tr', { hasText: name })).toContainText('Contributor');
 
     // the added member no longer appears in the picker
     await pane.getByRole('combobox', { name: 'User' }).fill(`pat.${tag}`);

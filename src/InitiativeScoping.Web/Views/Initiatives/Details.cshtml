@@ -5,7 +5,7 @@
     ViewData["Tour"] = "details";
     var classes = new SelectList(Model.RateOptions.Classes, "Id", "Name", Model.NewAllocation.ResourcingClassId);
     var vendorClassIds = Model.RateOptions.Classes.Where(c => c.IsVendor).Select(c => c.Id.ToString()).ToList();
-    var roles = Html.GetEnumSelectList<InitiativeMemberRole>();
+    var roles = new SelectList(Html.GetEnumSelectList<InitiativeMemberRole>(), "Value", "Text", (int)Model.NewMember.Role);
     var nonLaborCategories = Html.GetEnumSelectList<CostCategory>().Where(c => c.Value != ((int)CostCategory.Labor).ToString()).ToList();
     var billingModels = Html.GetEnumSelectList<BillingModel>();
     var phaseNames = i.Phases.ToDictionary(p => p.Id, p => p.Name);
