@@ -87,13 +87,13 @@ To run the app exactly as it ships (published image, no hot reload): `docker com
 
 These commands run from the repository root in PowerShell, Command Prompt, or a macOS/Linux terminal; only Docker with Compose v2 is needed. They back up the **Docker PostgreSQL** database, not the SQLite database used by host-side .NET development. Dumps contain real application data and potentially sensitive Data Protection keys. `backups/` is git-ignored: store and transfer dumps securely, never commit them, and only restore trusted dumps.
 
-1. On the source machine, make sure local Postgres is running and healthy (`docker compose ps postgres`; start it with `docker compose up -d postgres` if needed). Create a consistent custom-format snapshot:
+1. On the source machine, create a `backups/` folder in the repository root using your file manager before the first backup, so it belongs to your host user rather than Docker's root user. Make sure local Postgres is running and healthy (`docker compose ps postgres`; start it with `docker compose up -d postgres` if needed). Create a consistent custom-format snapshot:
 
    ```text
    docker compose run --build --rm backup-db
    ```
 
-   This writes `backups/local-<UTC timestamp>.dump` using `pg_dump -Fc --no-owner --no-privileges`. No GCP login is needed. The service does not start Postgres implicitly: it fails clearly if the database is unavailable or the app has not applied its migrations yet. Saved dumps are host-readable (0644 on Unix); restrict their permissions or remove them after transfer. Optional custom filename (existing files are never overwritten):
+   This writes `backups/local-<UTC timestamp>.dump` using `pg_dump -Fc --no-owner --no-privileges`. No GCP login is needed. The service does not start Postgres implicitly: it fails clearly if the database is unavailable or the app has not applied its migrations yet. Saved dumps stay private (0600 on Unix), and ownership is set to the owner of `backups/` where supported. If the mount does not support changing ownership, the backup still completes with private permissions; use your container runtime's file-copy facilities if your host user cannot read it. Optional custom filename (existing files are never overwritten):
 
    ```text
    docker compose run --rm backup-db team-transfer.dump
