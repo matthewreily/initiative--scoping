@@ -64,10 +64,12 @@ test('platform/app ownership filters, consistency cleanup, suggestions and publi
   await page.goto(`/Initiatives/DevelopmentPods/${id}`);
   await page.getByRole('checkbox', { name: platform, exact: true }).check();
   await page.getByRole('button', { name: 'Save tags' }).click();
+  await expect(page.locator('[data-flash]')).toContainText('Tags saved');
   await expect(page.getByText(`Platform: ${platform}`, { exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: platform, exact: true }).uncheck();
   await page.getByRole('checkbox', { name: app, exact: true }).check();
   await page.getByRole('button', { name: 'Save tags' }).click();
+  await expect(page.locator('[data-flash]')).toContainText('Tags saved');
   await expect(page.getByText(`Application: ${app}`, { exact: true })).toBeVisible();
   await fit(page, 'INITIATIVE_TAGS_FIT 1024');
   await page.goto('/Pods');

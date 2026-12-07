@@ -40,6 +40,7 @@ public partial class InitiativesController
         db.InitiativePlatforms.AddRange(platforms.Except(platformsBefore).Select(platformId => new InitiativePlatform { InitiativeId = id, PlatformId = platformId }));
         audit.Record(nameof(Initiative), id, AuditActions.Update, new { ApplicationsBefore = before, ApplicationsAfter = ids, PlatformsBefore = platformsBefore, PlatformsAfter = platforms });
         await db.SaveChangesAsync(ct);
+        TempData["Success"] = "Tags saved";
         return RedirectToAction(nameof(DevelopmentPods), new { id });
     }
 

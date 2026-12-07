@@ -152,14 +152,18 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         var html = await client.GetStringAsync(page);
         Assert.Contains("Application: " + app.Name, html);
         Assert.Contains("Platform: " + platform.Name, html);
+        Assert.Contains("Tags saved", html);
         Assert.DoesNotContain(inactive.Name, html);
         Assert.Single(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
         await Post(client, page, action, ("platformIds", "2147483647"));
+        Assert.DoesNotContain("Tags saved", await client.GetStringAsync(page));
         Assert.Single(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
         await Post(client, page, action);
         Assert.Empty(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
         Assert.Empty(await db.InitiativeApplications.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
-        Assert.Contains("No active pods own", await client.GetStringAsync(page));
+        html = await client.GetStringAsync(page);
+        Assert.Contains("No active pods own", html);
+        Assert.Contains("Tags saved", html);
     }
 
     [Fact]
