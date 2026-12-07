@@ -38,5 +38,20 @@ test.describe('Team tab user picker', () => {
     // the added member no longer appears in the picker
     await pane.getByRole('combobox', { name: 'User' }).fill(`pat.${tag}`);
     await expect(pane.getByRole('listbox')).toContainText('No users match');
+    const remove = pane.getByRole('button', { name: new RegExp('^Remove ' + name) });
+    await expect(remove).toBeVisible();
+    page.once('dialog', async dialog => {
+      expect(dialog.type()).toBe('confirm');
+      expect(dialog.message()).toContain(name);
+      await dialog.dismiss();
+    });
+    await remove.click();
+    await expect(pane.locator('tr', { hasText: name })).toBeVisible();
+    page.once('dialog', async dialog => { await dialog.accept(); });
+    await remove.click();
+    await expect(page.locator('[data-flash]')).toContainText(name);
+    await expect(page.locator('[data-flash]')).toContainText('removed.');
+    await page.getByRole('tab', { name: /Team/ }).click();
+    await expect(pane.locator('tr', { hasText: name })).toHaveCount(0);
   });
 });

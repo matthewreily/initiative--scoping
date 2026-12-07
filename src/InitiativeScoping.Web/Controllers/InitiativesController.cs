@@ -1560,7 +1560,7 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
         db.InitiativeMembers.Remove(member);
         audit.Record(Entity, initiative.Id, AuditActions.Update, new { Action = "RemoveMember", UserId = userId });
         await db.SaveChangesAsync(ct);
-        return RedirectWithSuccess($"{userId} removed.", id);
+        return RedirectWithSuccess($"{users.Display(userId)} removed.", id);
     }
 
     // ----- Source mappings -----

@@ -810,9 +810,10 @@ else
                     <td class="text-end">
                         @if (Model.CanManage)
                         {
-                            <form asp-action="RemoveMember" asp-route-id="@i.Id" method="post" class="d-inline">
+                            <form asp-action="RemoveMember" asp-route-id="@i.Id" method="post" class="d-inline"
+                                  data-confirm="Remove @Users.Display(m.UserId) from this initiative?" onsubmit="return confirm(this.dataset.confirm);">
                                 <input type="hidden" name="userId" value="@m.UserId" />
-                                <button type="submit" class="btn btn-outline-danger btn-sm">&times;</button>
+                                <button type="submit" class="btn btn-outline-danger btn-sm" aria-label="Remove @Users.Display(m.UserId)">&times;</button>
                             </form>
                         }
                     </td>
