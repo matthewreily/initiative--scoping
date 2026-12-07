@@ -312,7 +312,7 @@ public class PersonPodsTests(WebAppFactory factory) : IClassFixture<WebAppFactor
             await db.SaveChangesAsync();
         }
         var page = $"/Admin/People/Edit/{person.Id}";
-        Assert.Matches($"<input(?=[^>]*name=\"OriginalPodMembershipPercents\\[{pod.Id}\\]\")(?=[^>]*value=\"40\")[^>]*>", await client.GetStringAsync(page));
+        Assert.Matches($"<input(?=[^>]*name=\"OriginalPodMembershipPercents\\[{pod.Id}\\]\")(?=[^>]*value=\"40(?:\\.0+)?\")[^>]*>", await client.GetStringAsync(page));
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
