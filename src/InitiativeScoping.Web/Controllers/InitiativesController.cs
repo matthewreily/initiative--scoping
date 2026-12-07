@@ -312,6 +312,14 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
             ? initiative.TargetEnd.Value
             : nextPhaseStart.AddDays(29);
 
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var sizingLocation = cards.Where(c => c.Status == RateCardStatus.Published && (c.EffectiveEnd is null || c.EffectiveEnd >= today))
+            .SelectMany(c => c.Entries).Select(e => e.Location)
+            .GroupBy(l => l, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { Location = g.Order(StringComparer.Ordinal).First(), Count = g.Count() })
+            .OrderByDescending(g => string.Equals(g.Location, "Onshore", StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(g => g.Count).ThenBy(g => g.Location, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Location).FirstOrDefault() ?? string.Empty;
         var model = new InitiativeDetailsModel
         {
             Initiative = initiative,
@@ -341,7 +349,8 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
                 InitiativeId = id,
                 Method = initiative.SizingMethod == SizingMethod.Direct ? SizingMethod.TShirt : initiative.SizingMethod,
                 SizeKey = initiative.SizeKey ?? string.Empty,
-                BusinessUnitId = initiative.BusinessUnitId
+                BusinessUnitId = initiative.BusinessUnitId,
+                Location = sizingLocation
             },
             Phases = new SelectList(orderedPhases, "Id", "Name"),
             RateOptions = await BuildRateOptionsAsync(initiative, cards, ct),

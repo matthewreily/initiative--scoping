@@ -17,6 +17,85 @@ namespace InitiativeScoping.Integration.Tests;
 public class CatalogMergeTests
 {
     [Theory]
+    [InlineData("onshore", "Onshore")]
+    [InlineData("most-used", "Zulu")]
+    [InlineData("tie", "Alpha")]
+    [InlineData("empty", "")]
+    [InlineData("retired", "")]
+    public async Task Apply_size_default_uses_live_rate_locations_with_deterministic_fallback(string scenario, string expected)
+    {
+        await using var h = await Harness.Create();
+        var g = await SizingGraph(h);
+        g.SourceRate.Location = "Zulu";
+        g.TargetRate.Location = scenario == "tie" ? "Alpha" : "Zulu";
+        if (scenario is "onshore" or "most-used")
+            h.Db.Add(new RateCardEntry { RateCardId = g.Card.Id, ResourceTypeId = g.Person.ResourceTypeId,
+                SeniorityId = g.Source.Id, Location = scenario == "onshore" ? "Onshore" : "Alpha",
+                ResourcingClassId = g.Person.ResourcingClassId, HourlyRate = 100 });
+        if (scenario == "empty") g.Card.Status = RateCardStatus.Draft;
+        if (scenario == "retired") { g.Card.Status = RateCardStatus.Retired; g.Card.EffectiveEnd = g.Card.EffectiveStart; }
+        await h.Db.SaveChangesAsync();
+        var html = await h.Client.GetStringAsync($"/Initiatives/Details/{g.Initiative.Id}");
+        Assert.Equal(expected, Inputs(html).Single(x => x.GetValueOrDefault("id") == "location-2")["value"]);
+        if (expected.Length == 0)
+        {
+            var response = await h.Client.PostAsync($"/Initiatives/ApplySize/{g.Initiative.Id}",
+                new FormUrlEncodedContent([Hidden(html).First(x => x.Key == "__RequestVerificationToken")]));
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            var error = await h.Client.GetStringAsync(response.Headers.Location!);
+            Assert.Contains("Location field is required", error);
+            Assert.Equal(1, await h.Db.InitiativeAllocations.CountAsync(x => x.InitiativeId == g.Initiative.Id));
+        }
+    }
+
+    [Fact]
+    public async Task Applying_size_after_renaming_Onshore_uses_the_new_priced_location()
+    {
+        await using var h = await Harness.Create();
+        var g = await SizingGraph(h);
+        g.SourceRate.Location = g.TargetRate.Location = "Onshore";
+        g.Template.Method = SizingMethod.TShirt;
+        h.Db.Add(new SizingConversion { Method = g.Template.Method, Key = g.Template.SizeKey, Hours = 100 });
+        await h.Db.SaveChangesAsync();
+        var target = Unique("Renamed onshore");
+        Assert.Equal(HttpStatusCode.Redirect, (await h.Confirm(await h.PreviewLocations(["Onshore"], target))).StatusCode);
+        var html = await h.Client.GetStringAsync($"/Initiatives/Details/{g.Initiative.Id}");
+        var location = Inputs(html).Single(x => x.GetValueOrDefault("id") == "location-2")["value"];
+        Assert.Equal(target, location);
+        List<KeyValuePair<string, string>> fields = [Hidden(html).First(x => x.Key == "__RequestVerificationToken"),
+            new("Method", ((int)g.Template.Method).ToString()), new("SizeKey", g.Template.SizeKey),
+            new("Location", location), new("BusinessUnitId", g.Person.BusinessUnitId.ToString()),
+            new("ResourcingClassId", g.Person.ResourcingClassId.ToString()), new("Replace", "true")];
+        Assert.Equal(HttpStatusCode.Redirect, (await h.Client.PostAsync($"/Initiatives/ApplySize/{g.Initiative.Id}",
+            new FormUrlEncodedContent(fields))).StatusCode);
+        h.Refresh();
+        var allocations = await h.Db.InitiativeAllocations.Where(x => x.InitiativeId == g.Initiative.Id).ToListAsync();
+        Assert.Equal(2, allocations.Count);
+        var card = await h.Db.RateCards.Include(x => x.Entries).SingleAsync(x => x.Id == g.Card.Id);
+        foreach (var allocation in allocations)
+        {
+            Assert.Equal(target, allocation.Location);
+            Assert.NotNull(RateResolver.Resolve([card], new RateKey(allocation.ResourceTypeId, allocation.SeniorityId,
+                allocation.Location, allocation.ResourcingClassId), card.EffectiveStart));
+        }
+    }
+
+    private static async Task<Graph> SizingGraph(Harness h)
+    {
+        var g = await Graph.Create(h.Db);
+        foreach (var card in await h.Db.RateCards.ToListAsync()) card.Status = RateCardStatus.Draft;
+        g.Card.Status = RateCardStatus.Published;
+        g.Initiative.TargetStart = DateOnly.FromDateTime(DateTime.Today);
+        foreach (var phase in g.Initiative.Phases)
+        {
+            phase.PlannedStart = g.Initiative.TargetStart;
+            phase.PlannedEnd = phase.PlannedStart.AddDays(29);
+        }
+        await h.Db.SaveChangesAsync();
+        return g;
+    }
+
+    [Theory]
     [InlineData("\u00E9", "e\u0301", false)]
     [InlineData("\u00E9", "\u00C9", true)]
     [InlineData("Berlin", "berlin", true)]

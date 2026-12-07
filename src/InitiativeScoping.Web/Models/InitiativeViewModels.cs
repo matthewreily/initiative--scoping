@@ -205,7 +205,7 @@ public class ApplySizeModel
     [Required, Display(Name = "Business unit")]
     public int BusinessUnitId { get; set; }
     [Required, StringLength(100)]
-    public string Location { get; set; } = "Onshore";
+    public string Location { get; set; } = string.Empty;
     [Required, Display(Name = "Class")]
     public int ResourcingClassId { get; set; } = ResourcingClass.InternalId;
     [Display(Name = "Vendor")]
