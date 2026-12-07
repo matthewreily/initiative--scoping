@@ -266,7 +266,7 @@ public class PersonPodsTests(WebAppFactory factory) : IClassFixture<WebAppFactor
         {
             var fields = PersonFields(person, isEdit ? name + " changed" : name + " create");
             fields.Add(new($"PodMembershipPercents[{active.Id}]", value));
-            fields.Add(new("PodFilter", name));
+            fields.Add(new("PodFilter", "no-matching-pod"));
             fields.Add(new("PodsAssignedOnly", "true"));
             if (isEdit) fields.Add(new($"PodMembershipPercents[{inactive.Id}]", "10.25"));
             var page = isEdit ? $"/Admin/People/Edit/{person.Id}" : "/Admin/People/Create";
@@ -274,9 +274,12 @@ public class PersonPodsTests(WebAppFactory factory) : IClassFixture<WebAppFactor
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var html = await response.Content.ReadAsStringAsync();
             Assert.Contains("field-validation-error", html);
+            var summary = Regex.Match(html, "<div(?=[^>]*data-person-validation-summary)[^>]*>([\\s\\S]*?)</div>").Value;
+            Assert.Contains("validation-summary-errors", summary);
+            Assert.Contains("<li>", summary);
             Assert.Contains($"value=\"{value}\"", PercentInput(html, active.Id));
             Assert.Matches($"name=\"PodIds\" value=\"{active.Id}\" checked", html);
-            Assert.Matches("<input(?=[^>]*name=\"PodFilter\")(?=[^>]*value=\"" + name + "\")[^>]*>", html);
+            Assert.Matches("<input(?=[^>]*name=\"PodFilter\")(?=[^>]*value=\"no-matching-pod\")[^>]*>", html);
             Assert.Matches("<input(?=[^>]*name=\"PodsAssignedOnly\")(?=[^>]*checked)[^>]*>", html);
             if (isEdit)
             {
