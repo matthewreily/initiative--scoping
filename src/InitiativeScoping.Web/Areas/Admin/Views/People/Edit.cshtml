@@ -72,6 +72,10 @@
         {
             <div class="row g-2 mx-0 align-items-center mb-2 text-break" data-filter-name="@pod.Name" data-person-pod>
                 <div class="col-7">
+                    @if (Model.OriginalPodMembershipPercents.ContainsKey(pod.Id))
+                    {
+                        <input asp-for="OriginalPodMembershipPercents[pod.Id]" type="hidden" />
+                    }
                     <label><input type="checkbox" name="PodIds" value="@pod.Id" checked="@Model.PodIds.Contains(pod.Id)" /> @pod.Name @(!pod.IsActive ? "(inactive)" : "")</label>
                     <a asp-controller="Pods" asp-action="Edit" asp-route-id="@pod.Id" class="small" aria-label="Open pod @pod.Name">Open pod</a>
                 </div>

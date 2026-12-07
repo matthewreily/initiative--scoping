@@ -196,6 +196,8 @@ public class PersonPodsTests(WebAppFactory factory) : IClassFixture<WebAppFactor
         Assert.Contains("58.83% total membership across pods.", html);
         var editFields = fields.Concat(new Dictionary<string, string>
         {
+            [$"OriginalPodMembershipPercents[{first.Id}]"] = "33.33",
+            [$"OriginalPodMembershipPercents[{second.Id}]"] = "25.5",
             [$"PodMembershipPercents[{first.Id}]"] = "65.25",
             [$"PodMembershipPercents[{second.Id}]"] = "40"
         }).ToList();
@@ -225,6 +227,8 @@ public class PersonPodsTests(WebAppFactory factory) : IClassFixture<WebAppFactor
         }
         var unchangedFields = fields.Concat(new Dictionary<string, string>
         {
+            [$"OriginalPodMembershipPercents[{first.Id}]"] = "65.25",
+            [$"OriginalPodMembershipPercents[{second.Id}]"] = "40",
             [$"PodMembershipPercents[{first.Id}]"] = "65.250",
             [$"PodMembershipPercents[{second.Id}]"] = "40.00"
         }).ToList();
@@ -286,6 +290,50 @@ public class PersonPodsTests(WebAppFactory factory) : IClassFixture<WebAppFactor
         Assert.False(await context.People.AnyAsync(p => p.DisplayName == name + " create"));
         Assert.Equal(36.5m, (await context.PodMembers.FindAsync(active.Id, person.Id))!.MembershipPercent);
         Assert.False(await context.AuditEvents.AnyAsync(a => a.Entity == nameof(Pod) && a.EntityId == active.Id.ToString()));
+    }
+
+    [Fact]
+    public async Task Stale_unchanged_percent_preserves_latest_value_and_stale_edits_conflict_without_saving()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.GetAsync("/");
+        Person person;
+        Pod pod;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var template = await db.People.FirstAsync();
+            person = new Person { DisplayName = "Stale " + Guid.NewGuid(), ResourceTypeId = template.ResourceTypeId, BusinessUnitId = template.BusinessUnitId, SeniorityId = template.SeniorityId, Location = template.Location, ResourcingClassId = template.ResourcingClassId };
+            pod = new Pod { Name = person.DisplayName, BusinessUnitId = person.BusinessUnitId, Members = [new PodMember { Person = person, MembershipPercent = 40 }] };
+            db.Pods.Add(pod);
+            await db.SaveChangesAsync();
+        }
+        var page = $"/Admin/People/Edit/{person.Id}";
+        Assert.Matches($"<input(?=[^>]*name=\"OriginalPodMembershipPercents\\[{pod.Id}\\]\")(?=[^>]*value=\"40\")[^>]*>", await client.GetStringAsync(page));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.PodMembers.FindAsync(pod.Id, person.Id))!.MembershipPercent = 60;
+            await db.SaveChangesAsync();
+        }
+        var fields = PersonFields(person, person.DisplayName);
+        fields.Add(new($"OriginalPodMembershipPercents[{pod.Id}]", "40"));
+        fields.Add(new($"PodMembershipPercents[{pod.Id}]", "40"));
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, page, fields, pod.Id)).StatusCode);
+        fields.RemoveAll(f => f.Key == $"PodMembershipPercents[{pod.Id}]");
+        fields.Add(new($"PodMembershipPercents[{pod.Id}]", "50"));
+        fields.RemoveAll(f => f.Key == "DisplayName");
+        fields.Add(new("DisplayName", person.DisplayName + " changed"));
+        var response = await Post(client, page, fields, pod.Id);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("changed elsewhere", html);
+        Assert.Contains("value=\"50\"", PercentInput(html, pod.Id));
+        using var check = factory.Services.CreateScope();
+        var context = check.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(60, (await context.PodMembers.FindAsync(pod.Id, person.Id))!.MembershipPercent);
+        Assert.Equal(person.DisplayName, (await context.People.FindAsync(person.Id))!.DisplayName);
+        Assert.False(await context.AuditEvents.AnyAsync(a => a.Entity == nameof(Pod) && a.EntityId == pod.Id.ToString()));
     }
 
     private static List<KeyValuePair<string, string>> PersonFields(Person template, string name) => new Dictionary<string, string>
