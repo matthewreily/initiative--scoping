@@ -1,0 +1,29 @@
+import { test, expect } from '@playwright/test';
+
+test('sizing lines keep row-specific names after adding and removing lines', async ({ page }) => {
+  await page.goto('/Admin/Sizing');
+  await page.locator('a[href*="EditTemplate"]').first().click();
+  const rows = page.locator('#lines tbody tr');
+  const count = await rows.count();
+  for (let i = 1; i <= count; i++) {
+    await expect(page.getByRole('combobox', { name: 'Resource type for line ' + i, exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Seniority for line ' + i, exact: true })).toBeVisible();
+    await expect(page.getByRole('spinbutton', { name: 'Percent for line ' + i, exact: true })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Add line', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Phase for line ' + (count + 1), exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove line 1', exact: true }).click();
+  await expect(rows).toHaveCount(count);
+  await expect(page.getByRole('textbox', { name: 'Phase for line ' + count, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove line ' + (count + 1), exact: true })).toHaveCount(0);
+});
+
+test('rate card controls identify the entry and CSV upload', async ({ page }) => {
+  await page.goto('/Admin/RateCards');
+  await page.locator('a[href*="/RateCards/Details/"]').first().click();
+  await expect(page.getByLabel('Rate card CSV file', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Resourcing class', { exact: true })).toBeVisible();
+  const rates = page.locator('input[name^="rates["]');
+  expect(await rates.count()).toBeGreaterThan(0);
+  for (const rate of await rates.all()) await expect(rate).toHaveAttribute('aria-label', /Hourly rate for .+, entry \d+$/);
+});
