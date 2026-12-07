@@ -35,6 +35,7 @@ trap 'rm -f "$partial"' EXIT
 printf '\n==> Backing up %s from %s:%s\n' "$SOURCE_DB" "$SOURCE_HOST" "$SOURCE_PORT"
 SOURCE_HOST="$SOURCE_HOST" SOURCE_PORT="$SOURCE_PORT" SOURCE_DB="$SOURCE_DB" \
   SOURCE_USER="$SOURCE_USER" SOURCE_PASSWORD="$SOURCE_PASSWORD" dump-db "$partial"
+chmod 0644 "$partial"
 mv -n "$partial" "$dump"
 if [[ -e "$partial" ]]; then
   echo "Snapshot already exists: $name. Choose a different filename; nothing was overwritten." >&2
