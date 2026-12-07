@@ -55,7 +55,7 @@ public static class PodReportPdf
             {
                 Line(section, "Members", pod.Members.Count == 0 ? "None" : string.Empty);
                 foreach (var member in pod.Members)
-                    section.AddParagraph($"{member.Name} — {member.Percent:0.##}%");
+                    section.AddParagraph($"{member.Name} ({member.ResourceType}) — {member.Percent:0.##}%");
             }
             if (pod.Platforms.Count == 0) Line(section, "Platforms", "None");
             foreach (var platform in pod.Platforms)
