@@ -1,5 +1,24 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { createInitiative, uniqueName } from './helpers';
+
+test('page-size links expose the current choice and People status dots are named images', async ({ page }) => {
+  await createInitiative(page, uniqueName('Paging semantics'));
+  for (const url of ['/Admin/People', '/Portfolio', '/Audit']) {
+    await page.goto(url);
+    const sizes = page.getByRole('group', { name: 'Rows per page' });
+    await expect(sizes.locator('a[aria-current="true"]')).toHaveCount(1);
+    await expect(sizes.locator('[aria-pressed]')).toHaveCount(0);
+    await sizes.getByRole('link', { name: '50', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Rows per page' }).locator('[aria-current="true"]')).toHaveText('50');
+  }
+  await page.goto('/Admin/People');
+  expect(await page.locator('.status-dot').count()).toBeGreaterThan(0);
+  for (const dot of await page.locator('.status-dot').all()) {
+    await expect(dot).toHaveRole('img');
+    await expect(dot).toHaveAccessibleName(/Active|Inactive/);
+  }
+});
 
 for (const theme of ['light', 'dark']) {
   test('shared actions and green metrics have AA contrast in ' + theme + ' mode', async ({ page }) => {

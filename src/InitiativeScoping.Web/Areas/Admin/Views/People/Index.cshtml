@@ -45,7 +45,7 @@
         var p = item.Person;
         <tr>
             <td><input type="checkbox" class="form-check-input" name="ids" value="@p.Id" data-bulk-item aria-label="Select row" /></td>
-            <td data-sort="@p.DisplayName"><span class="status-dot @(p.IsActive ? "bg-success" : "bg-secondary")" title="@(p.IsActive ? "Active" : "Inactive")" aria-label="@(p.IsActive ? "Active" : "Inactive")"></span>@p.DisplayName</td>
+            <td data-sort="@p.DisplayName"><span role="img" class="status-dot @(p.IsActive ? "bg-success" : "bg-secondary")" title="@(p.IsActive ? "Active" : "Inactive")" aria-label="@(p.IsActive ? "Active" : "Inactive")"></span>@p.DisplayName</td>
             <td class="small text-muted d-none d-xl-table-cell"><span class="d-inline-block text-truncate align-bottom" style="max-width: 10rem" title="@p.ExternalIds">@p.ExternalIds</span></td>
             <td data-sort="@p.ResourceType?.Name @p.Seniority!.SortOrder">@p.ResourceType?.Name<div class="small text-muted">@p.Seniority.Name</div></td>
             <td>@p.BusinessUnit?.Name</td>
