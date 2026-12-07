@@ -531,6 +531,7 @@ else
             {
                 <p class="small text-muted mb-2">Converts a size to hours (admin conversion table) and splits them per the matching allocation template, creating any missing phases.</p>
             }
+            <p class="small text-muted">Replacing existing allocations opens a preview first. Nothing is removed until you confirm.</p>
             <form asp-action="ApplySize" asp-route-id="@i.Id" method="post" class="row g-2 align-items-end">
                 <div class="col-5">
                     <label for="method" class="form-label small mb-0">Method</label>

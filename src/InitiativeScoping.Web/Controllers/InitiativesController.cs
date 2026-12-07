@@ -8,6 +8,7 @@ using InitiativeScoping.Infrastructure.Persistence;
 using InitiativeScoping.Web.Models;
 using InitiativeScoping.Web.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
@@ -1203,9 +1204,9 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
 
     // ----- Relative sizing -----
 
-    [HttpPost]
-    public async Task<IActionResult> ApplySize(int id, ApplySizeModel model, CancellationToken ct)
+    private async Task<IActionResult> ApplySizeCore(int id, ApplySizeModel model, string? expectedFingerprint, CancellationToken ct, bool forcePreview = false)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var initiative = await LoadAsync(id, ct);
         if (initiative is null)
         {
@@ -1234,19 +1235,14 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
             return RedirectWithError($"No sizing conversion for {model.Method} '{key}'. Ask an administrator to add one.", id);
         }
 
-        var template = await db.AllocationTemplates.Include(t => t.Lines).FirstOrDefaultAsync(t => t.Method == model.Method && t.SizeKey == key, ct);
+        var template = await db.AllocationTemplates.Include(t => t.Lines).ThenInclude(l => l.ResourceType)
+            .Include(t => t.Lines).ThenInclude(l => l.Seniority).FirstOrDefaultAsync(t => t.Method == model.Method && t.SizeKey == key, ct);
         if (template is null || template.Lines.Count == 0)
         {
             return RedirectWithError($"No allocation template for {model.Method} '{key}' ({conversion.Hours}h). Add allocations manually or ask an administrator to add a template.", id);
         }
 
         var lines = template.Lines.OrderBy(l => l.Id).ToList();
-        if (model.Replace)
-        {
-            db.InitiativeAllocations.RemoveRange(initiative.Allocations);
-            initiative.Allocations.Clear();
-        }
-
         if (model.BusinessUnitId == 0)
         {
             model.BusinessUnitId = initiative.BusinessUnitId;
@@ -1266,6 +1262,16 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
 
         var vendorId = resourcingClass.IsVendor ? model.VendorId : null;
         var location = model.Location.Trim();
+        model.SizeKey = key;
+        model.Location = location;
+        var calendar = await workCalendar.GetAsync(ct);
+        var fingerprint = SizingFingerprint(id, model, calendar);
+        var removed = model.Replace ? SizingRows(initiative.Allocations, false) : [];
+        if (model.Replace)
+        {
+            db.InitiativeAllocations.RemoveRange(initiative.Allocations);
+            initiative.Allocations.Clear();
+        }
         var sizedLines = SizingApplier.Apply(conversion.Hours, lines);
         int createdPhases;
         string modeNote;
@@ -1276,7 +1282,6 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
                 return RedirectWithError("Set a target end date before applying a size to a fixed-duration initiative.", id);
             }
 
-            var calendar = await workCalendar.GetAsync(ct);
             var phaseNames = SizingApplier.PhaseNames(lines);
             var phasesByName = initiative.Phases.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
             createdPhases = 0;
@@ -1385,6 +1390,18 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
             modeNote = string.Empty;
         }
 
+        if (forcePreview || expectedFingerprint != fingerprint && (expectedFingerprint is not null || removed.Count > 0))
+        {
+            if (expectedFingerprint is not null)
+            {
+                ModelState.Clear();
+                ModelState.AddModelError("", "Data changed since this preview. Review the updated preview and confirm again.");
+            }
+            return View("ApplySizePreview", new ApplySizePreviewModel(id, initiative.Name, model,
+                removed, SizingRows(db.ChangeTracker.Entries<InitiativeAllocation>().Where(e => e.State == EntityState.Added).Select(e => e.Entity), true),
+                SizingProtector.Protect(fingerprint), initiative.PlanningMode == PlanningMode.FixedDuration));
+        }
+
         initiative.SizingMethod = model.Method;
         initiative.SizeKey = key;
         audit.Record(Entity, initiative.Id, AuditActions.Update, new
@@ -1392,6 +1409,7 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
             Action = "ApplySize", model.Method, SizeKey = key, conversion.Hours, TemplateId = template.Id, model.BusinessUnitId, VendorId = vendorId, model.Replace, PhasesCreated = createdPhases, Lines = lines.Count, initiative.PlanningMode
         });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return RedirectWithSuccess($"Applied {model.Method} '{key}' ({conversion.Hours}h) using template '{template.Name}': {lines.Count} allocation(s), {createdPhases} new phase(s).{modeNote} Adjust as needed.", id);
     }
 
