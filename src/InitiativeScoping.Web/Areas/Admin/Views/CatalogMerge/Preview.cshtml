@@ -1,0 +1,83 @@
+@model CatalogMergeModel
+@{
+    ViewData["Title"] = $"Preview merge: {Model.Label}";
+    var defaultRateRepoints = Model.Conflicts.Sum(c => c.Entries.Single(x => x.Id == c.DefaultId).WillRepoint ? 1 : 0);
+}
+<h2 class="h4">Preview merge: @Model.Label</h2>
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+@foreach (var error in Model.Errors) { <p class="text-danger" role="alert">@error</p> }
+<p class="text-break"><strong>Keep:</strong> @Model.TargetName</p>
+<p class="text-break"><strong>Sources:</strong> @string.Join("; ", Model.SourceNames)</p>
+<div class="alert alert-warning">
+    @(Model.IsLocation ? "Matching live location values will be replaced; frozen-only values remain historical." : "Source catalog values will become inactive, not deleted.")
+    Baselines, frozen snapshots, stored actual costs and historical payloads stay unchanged.
+    @Model.FrozenReferences matching frozen baseline lines will be left untouched.
+</div>
+<h3 class="h6">Records to change</h3>
+<p class="small text-muted">Counts reflect the selected rates to keep. Repointed and removed records are counted separately.</p>
+<div class="row g-2 mb-3">
+    @foreach (var count in Model.Counts)
+    {
+        <div class="col-12 col-xl-6">
+            <div class="border rounded p-3 h-100">
+                <strong>@count.Area</strong>
+                <div>
+                    @if (count.Area == "Rate-card entries")
+                    {
+                        <span id="merge-rate-repointed" data-base-repoints="@(count.Repointed - defaultRateRepoints)">@count.Repointed</span>
+                    }
+                    else { <span>@count.Repointed</span> }
+                    repointed; @count.Removed removed
+                </div>
+            </div>
+        </div>
+    }
+</div>
+@if (Model.Counts.Count == 0) { <p>No live records need repointing.</p> }
+@if (Model.Collapses.Count > 0)
+{
+    <h3 class="h6">Duplicate rows collapsed automatically (@Model.Collapses.Count)</h3>
+    <p class="small">The target row's data is kept. If no target row exists, the lowest key wins. Template percentages are not added together; review template totals afterwards.</p>
+    <ul class="text-break">
+        @foreach (var item in Model.Collapses) { <li><strong>@item.Area:</strong> keep @item.Kept; remove @item.Removed.</li> }
+    </ul>
+}
+@if (Model.RemovedPodApplications.Count > 0)
+{
+    <h3 class="h6">Pod-application links removed for platform consistency</h3>
+    <ul class="text-break">@foreach (var item in Model.RemovedPodApplications) { <li>@item</li> }</ul>
+}
+<form asp-action="Confirm" method="post">
+    <input type="hidden" name="Catalog" value="@Model.Request.Catalog" />
+    <input type="hidden" name="TargetId" value="@Model.Request.TargetId" />
+    <input type="hidden" name="TargetLocation" value="@Model.Request.TargetLocation" />
+    <input type="hidden" name="proof" value="@Model.Proof" />
+    @foreach (var id in Model.Request.SourceIds) { <input type="hidden" name="SourceIds" value="@id" /> }
+    @foreach (var value in Model.Request.SourceLocations) { <input type="hidden" name="SourceLocations" value="@value" /> }
+    @if (Model.Conflicts.Count > 0)
+    {
+        <h3 class="h6">Rate-card conflicts (@Model.Conflicts.Count)</h3>
+        <p>Keep exactly one entry in each group. Other entries are deleted. An existing target entry is selected by default; otherwise the lowest entry ID is selected.</p>
+        @foreach (var conflict in Model.Conflicts)
+        {
+            <fieldset class="border rounded p-3 mb-3" data-rate-conflict>
+                <legend class="float-none w-auto fs-6 px-1">Conflict @conflict.Key: rate to keep</legend>
+                @foreach (var entry in conflict.Entries)
+                {
+                    <div class="form-check mb-2 text-break">
+                        <input class="form-check-input" id="rate-@entry.Id" type="radio" name="rateChoices[@conflict.Key]" value="@entry.Id" checked="@(entry.Id == conflict.DefaultId)" required data-repoints="@(entry.WillRepoint ? 1 : 0)" />
+                        <label class="form-check-label" for="rate-@entry.Id"><strong>@entry.Rate.ToString("0.00") / hour</strong> — @entry.Description (#@entry.Id) @(entry.IsTarget ? "— existing target" : "")</label>
+                    </div>
+                }
+            </fieldset>
+        }
+    }
+    <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-warning" type="submit" disabled="@(Model.Errors.Count > 0)">Confirm merge</button>
+        <a class="btn btn-outline-secondary" asp-action="Index" asp-route-catalog="@Model.Request.Catalog">Change selection</a>
+        <a class="btn btn-outline-secondary" asp-controller="@Model.Request.Catalog" asp-action="Index">Cancel</a>
+    </div>
+</form>
+@section Scripts {
+    <script src="~/js/catalog-merge.js" asp-append-version="true"></script>
+}

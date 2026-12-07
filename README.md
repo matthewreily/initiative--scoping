@@ -38,6 +38,39 @@ The Costs tab includes a **By pod** rollup and a link to group the allocation li
 
 Pod writes record the chosen pod %, membership %, effective %, and hours; scenario clone/promotion preserves them. A changed effective % or hours marks a seat hand-edited. Pre-migration seats have unknown write history and are conservatively treated as hand-edited when a membership update is proposed (their prior membership is inferred as 100%; chosen pod % comes from the oldest phase seat's % or hours equivalent). Joiners use the oldest phase seat's recorded chosen pod %, even if its current values were edited. Multi-person allocations with different remaining membership percentages must be split into individual allocations before percentage re-sync; removals still work normally.
 
+## Catalog merges
+
+Admins can use **Merge** on Seniorities, Resource Types, Resourcing Classes, Business Units,
+Vendors, Disciplines, Platforms and Applications. Choose one or more sources and an active
+target, review the preview, then confirm. Source records become inactive, not deleted.
+The seeded Internal/Vendor resourcing classes are target-only because imports and form
+defaults depend on their IDs; vendor-backed and non-vendor classes cannot be mixed.
+
+The preview counts live references, lists automatic duplicate collapses, and requires a
+rate selection for every collision on the same rate card's full dimension key. The target's
+rate is selected by default, or the lowest entry ID when no target entry exists. Duplicate
+links and template lines keep the target row's data (otherwise the lowest primary key);
+template percentages are not summed, so review template totals afterwards. Application
+parent platforms are repointed, and affected pod/application links without the resulting
+parent platform are removed and listed.
+Vendor merges also replace matching live cost-catalog supplier labels by trimmed,
+case-insensitive vendor name; they do not change costs or historical descriptions.
+
+**Admin → Locations** lists trimmed, case-insensitive distinct values with live and frozen
+usage counts. Its merge accepts an existing or new target spelling (up to 100 characters).
+Matching live rate-card, person and allocation values, including target case/space variants,
+are normalized to that spelling. Historical-only values remain listed but cannot be sources.
+Actual entries reference people rather than carrying separate catalog dimensions/location.
+
+Confirmation revalidates a protected preview fingerprint inside a serializable transaction;
+stale previews must be reviewed and confirmed again. All repoints, removals, source
+deactivations and the single merge audit entry commit together. Baseline IDs/names,
+stored actual costs, frozen snapshots and historical request payloads are never rewritten.
+For reproducible PostgreSQL integration checks, set **CATALOG_MERGE_POSTGRES** to an isolated
+PostgreSQL administrator connection and run **dotnet test --filter FullyQualifiedName~CatalogMergeTests**.
+These tests create, migrate, seed and drop a fresh **merge_test_&lt;guid&gt;** database per test;
+never point this setting at a shared/production server.
+
 ## Local development
 
 Two ways to run Scopewell locally; both sign every request in as `Dev User` (`Admin`) via the development auth scheme (`appsettings.Development.json` → `Auth:Dev`), so no Entra ID setup is needed.
