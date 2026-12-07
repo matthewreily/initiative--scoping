@@ -172,6 +172,7 @@ public sealed class CatalogMergePlanner(AppDbContext db)
         string Key(object row, params string[] properties) => JsonSerializer.Serialize(properties.Select(p =>
             p == "Location"
                 ? db.Database.IsSqlite() ? ((string)plan.Project(row, p)!).ToUpperInvariant() : LocationKey((string)plan.Project(row, p)!)
+                : p == "PhaseName" ? ((string)plan.Project(row, p)!).ToUpperInvariant()
                 : plan.Project(row, p)));
         var rateCards = await db.RateCards.ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var typeNames = await db.ResourceTypes.ToDictionaryAsync(x => x.Id, x => x.Name, ct);

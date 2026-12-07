@@ -17,6 +17,31 @@ namespace InitiativeScoping.Integration.Tests;
 public class CatalogMergeTests
 {
     [Theory]
+    [InlineData("BUILD", "build", true)]
+    [InlineData("\u00C9quipe", "\u00E9quipe", true)]
+    [InlineData("\u00E9", "e\u0301", false)]
+    public async Task Template_collapses_use_ApplySize_ordinal_case_insensitive_phase_names(string sourcePhase, string targetPhase, bool collapse)
+    {
+        await using var h = await Harness.Create();
+        var g = await Graph.Create(h.Db);
+        g.SourceLine.PhaseName = sourcePhase;
+        var targetLine = g.Template.Lines.Single(x => x.Id != g.SourceLine.Id);
+        targetLine.PhaseName = targetPhase;
+        await h.Db.SaveChangesAsync();
+        var preview = await h.Preview("Seniorities", g.Source.Id, g.Target.Id);
+        if (collapse) Assert.Contains("Duplicate rows collapsed", preview);
+        else Assert.DoesNotContain("Duplicate rows collapsed", preview);
+        Assert.Equal(HttpStatusCode.Redirect, (await h.Confirm(preview)).StatusCode);
+        h.Refresh();
+        var lines = await h.Db.AllocationTemplateLines.Where(x => x.AllocationTemplateId == g.Template.Id).ToListAsync();
+        Assert.Equal(collapse ? 1 : 2, lines.Count);
+        Assert.Equal(collapse ? 1 : 2, SizingApplier.PhaseNames(lines).Count);
+        var kept = lines.Single(x => x.Id == targetLine.Id);
+        Assert.Equal(73m, kept.Percent);
+        Assert.Equal(targetPhase, kept.PhaseName);
+    }
+
+    [Theory]
     [InlineData("onshore", "Onshore")]
     [InlineData("most-used", "Zulu")]
     [InlineData("tie", "Alpha")]
