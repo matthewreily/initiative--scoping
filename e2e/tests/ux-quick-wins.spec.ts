@@ -1,6 +1,30 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { createInitiative, uniqueName } from './helpers';
+import { createInitiative, uniqueName, applySize } from './helpers';
+
+test('People CSV tools collapse without hiding import feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto('/Admin/People');
+  const card = page.locator('#people-import');
+  await expect(card).not.toHaveAttribute('open', '');
+  await expect(page.getByLabel('People CSV file')).toBeHidden();
+  expect((await page.locator('.people-table').boundingBox())!.y).toBeLessThan(600);
+  await card.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('People CSV file')).toBeVisible();
+  const csv = 'DisplayName,ExternalIds,ResourceType,BusinessUnit,Seniority,Location,ResourcingClass\n' + uniqueName('CSV feedback') + ',csv-feedback-' + Date.now() + ',Software Engineer,Boarding,Senior,Onshore,Internal\n';
+  await page.getByLabel('People CSV file').setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await card.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.locator('[data-flash]')).toContainText('Import complete');
+  await expect(page.locator('[data-flash]')).toBeVisible();
+  await card.locator('summary').click();
+  await page.getByLabel('People CSV file').setInputFiles({ name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.from('WrongHeader\ninvalid\n') });
+  await card.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.locator('[data-flash]')).toBeVisible();
+  await expect(page.locator('[data-flash]')).toHaveAttribute('role', 'alert');
+  await expect(page.getByLabel('People CSV file')).toBeHidden();
+  await expect(page.getByRole('textbox', { name: 'Search people' })).toBeVisible();
+});
 
 test('page-size links expose the current choice and People status dots are named images', async ({ page }) => {
   await createInitiative(page, uniqueName('Paging semantics'));
@@ -95,3 +119,45 @@ test('rate card controls identify the entry and CSV upload', async ({ page }) =>
   expect(await rates.count()).toBeGreaterThan(0);
   for (const rate of await rates.all()) await expect(rate).toHaveAttribute('aria-label', /Hourly rate for .+, entry \d+$/);
 });
+
+for (const theme of ['light', 'dark']) {
+  test('affected pages pass targeted axe rules at 1024 in ' + theme + ' mode', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto('/');
+    await page.evaluate(theme => localStorage.setItem('is-theme', theme), theme);
+    const id = await createInitiative(page, uniqueName('Contrast coverage'));
+    await applySize(page);
+    async function scan(label: string) {
+      const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      const violations = result.violations.filter(v => ['color-contrast', 'label', 'select-name', 'button-name'].includes(v.id) || v.id.startsWith('aria-'));
+      const summary = violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary })) }));
+      console.log('UX_AXE', JSON.stringify({ theme, page: label, violations: summary }));
+      expect(summary, theme + ' ' + label).toEqual([]);
+    }
+    for (const tab of ['Costs', 'Actuals']) {
+      await page.getByRole('tab', { name: new RegExp(tab) }).click();
+      await scan('Initiative ' + tab);
+    }
+    await page.goto('/Initiatives/' + id + '/Scenarios');
+    await scan('Scenarios');
+    for (const url of ['/Admin/People', '/Portfolio', '/Audit', '/Admin/BusinessUnits']) {
+      await page.goto(url);
+      await scan(url);
+      if (url === '/Admin/People') {
+        await page.screenshot({ path: testInfo.outputPath('people-' + theme + '-1024.png'), fullPage: true });
+        await page.locator('#people-import summary').click();
+        await scan('People import expanded');
+      }
+    }
+    await page.goto('/Admin/Sizing');
+    await page.locator('a[href*="EditTemplate"]').first().click();
+    await scan('Sizing editor');
+    await page.goto('/Admin/RateCards');
+    await page.locator('a[href*="/RateCards/Details/"]').first().click();
+    await scan('Rate card details');
+    await page.getByRole('button', { name: 'Help', exact: true }).click();
+    await scan('Header Help expanded');
+    await page.screenshot({ path: testInfo.outputPath('header-' + theme + '-1024.png') });
+  });
+}

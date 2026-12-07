@@ -24,8 +24,8 @@
 </div>
 <p class="text-muted small">Imported actuals are matched to people by external ID and priced from the person's resource type, seniority, location, class and business unit.</p>
 <p class="small" role="status" data-people-count>@Model.Total matching people. Pod % counts active pods only.</p>
-<div class="card mb-3">
-    <div class="card-header py-2">Import CSV</div>
+<details class="card mb-3" id="people-import">
+    <summary class="card-header py-2">Import CSV</summary>
     <div class="card-body">
         <form asp-action="Import" method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
             <input type="file" name="File" accept=".csv,text/csv" class="form-control form-control-sm w-auto" aria-label="People CSV file" required />
@@ -35,7 +35,7 @@
         <p class="text-muted small mt-2 mb-0">Columns: DisplayName, ExternalIds (';'-separated), ResourceType, BusinessUnit, Seniority (any name; new names are added to Admin → Seniority), Location, ResourcingClass (a name from Admin → Resourcing classes, e.g. Internal or Vendor; the legacy "InternalFte" is accepted), IsActive (optional), Vendor (optional; catalog vendor name for vendor-backed rows), Discipline (optional; for new resource types), Pods (optional; also accepts Pod or Development Pod). Rows update an existing person matched by external ID, else by name; otherwise a new person is added. The whole file is rejected if any row is invalid.</p>
         <p class="text-muted small mt-2 mb-0">Pods: separate names with ';', e.g. Delivery:40;Platform. Names are trimmed and matched case-insensitively. New memberships default to 100%; an explicit Name:NN sets 1–100%. Existing percentages change only when supplied; blank cells and unlisted memberships stay unchanged. Unknown pods are created active in the person's business unit (the first row's BU if reused). Inactive pods are used without reactivating them. The summary lists new pods and membership adds/updates, and warns about inactive pods and membership totals above 100%. Full details are audited; adjust percentages on the pod pages. Platforms and Applications are export-only columns, derived from active pods as distinct ';'-separated names; import ignores them.</p>
     </div>
-</div>
+</details>
 <form asp-action="BulkDelete" method="post" data-bulk>
 <table class="table table-sm align-middle people-table" data-sortable data-columns>
     <thead><tr><th data-nosort><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select all" /></th><th>Name</th><th class="d-none d-xl-table-cell">External IDs</th><th>Role</th><th>Business unit</th><th class="d-none d-xl-table-cell">Location</th><th>Class</th><th>Pod %</th><th class="d-none d-xl-table-cell">Actuals</th><th data-nosort></th></tr></thead>
