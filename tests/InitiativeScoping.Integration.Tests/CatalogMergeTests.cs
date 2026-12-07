@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using InitiativeScoping.Domain.Entities;
+using InitiativeScoping.Domain.Enums;
+using InitiativeScoping.Domain.Services;
 using InitiativeScoping.Infrastructure.Persistence;
 using InitiativeScoping.Web.Areas.Admin.Controllers;
 using Microsoft.AspNetCore.Hosting;
@@ -14,6 +16,32 @@ namespace InitiativeScoping.Integration.Tests;
 
 public class CatalogMergeTests
 {
+    [Theory]
+    [InlineData("\u00E9", "e\u0301", false)]
+    [InlineData("\u00E9", "\u00C9", true)]
+    [InlineData("Berlin", "berlin", true)]
+    public async Task Rate_conflicts_preserve_distinct_SQLite_pricing_locations(string sourceLocation, string targetLocation, bool sameForPricing)
+    {
+        await using var h = await Harness.Create();
+        var g = await Graph.Create(h.Db);
+        g.SourceRate.Location = sourceLocation;
+        g.TargetRate.Location = targetLocation;
+        g.Card.Status = RateCardStatus.Published;
+        await h.Db.SaveChangesAsync();
+        var collision = h.Db.Database.IsNpgsql() || sameForPricing;
+        var preview = await h.Preview("Seniorities", g.Source.Id, g.Target.Id);
+        if (collision) Assert.Contains("Rate-card conflicts (1)", preview);
+        else Assert.DoesNotContain("Rate-card conflicts (", preview);
+        Assert.Equal(HttpStatusCode.Redirect, (await h.Confirm(preview)).StatusCode);
+        h.Refresh();
+        var card = await h.Db.RateCards.Include(x => x.Entries).SingleAsync(x => x.Id == g.Card.Id);
+        Assert.Equal(collision ? 1 : 2, card.Entries.Count);
+        var key = new RateKey(g.Person.ResourceTypeId, g.Target.Id, targetLocation, g.Person.ResourcingClassId);
+        Assert.Equal(220m, RateResolver.Resolve([card], key, card.EffectiveStart));
+        if (!collision)
+            Assert.Equal(120m, RateResolver.Resolve([card], key with { Location = sourceLocation }, card.EffectiveStart));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
