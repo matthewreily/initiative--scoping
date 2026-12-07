@@ -32,6 +32,8 @@ public class PodReportsTests
         Assert.Equal([new("Report employee", 2), new PodReportCount("Report partner", 1)], pod.ResourcingClasses);
         Assert.Equal(4, pod.Members.Count);
         Assert.Contains(pod.Members, m => m.Name == "Report inactive person" && m.Percent == 33.33m);
+        Assert.Equal(["Inactive-only type", "Report designer", "Report engineer", "Report engineer"], pod.Members.Select(m => m.ResourceType));
+        Assert.Equal(["Report inactive person", "Report designer one", "Report engineer one", "Report engineer two"], pod.Members.Select(m => m.Name));
         Assert.Equal("Report portal", Assert.Single(Assert.Single(pod.Platforms).Applications));
         Assert.Equal("Report standalone", Assert.Single(pod.StandaloneApplications));
         var html = await client.GetStringAsync("/Pods/Report?filter=Reports%20Alpha");

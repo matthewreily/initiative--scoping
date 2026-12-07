@@ -15,7 +15,7 @@
             <p>@pod.BusinessUnit</p>
             <h3 class="h6">Members</h3>
             @if (pod.Members.Count == 0) { <p class="text-muted">No members.</p> }
-            <ul>@foreach (var member in pod.Members) { <li>@member.Name — @member.Percent.ToString("0.##")%</li> }</ul>
+            <ul>@foreach (var member in pod.Members) { <li>@member.Name <span class="text-muted">(@member.ResourceType)</span> — @member.Percent.ToString("0.##")%</li> }</ul>
             <partial name="_Applications" model="pod" />
             @if (User.IsInRole(InitiativeScoping.Application.AppRoles.Admin))
             {
