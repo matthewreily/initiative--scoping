@@ -29,6 +29,13 @@ if ! pg_isready -h "$SOURCE_HOST" -p "$SOURCE_PORT" -U "$SOURCE_USER" -d "$SOURC
   exit 1
 fi
 
+app_tables="$(PGPASSWORD="$SOURCE_PASSWORD" psql -h "$SOURCE_HOST" -p "$SOURCE_PORT" -U "$SOURCE_USER" -d "$SOURCE_DB" -v ON_ERROR_STOP=1 -At \
+  -c "SELECT count(*) = 4 FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename IN ('__EFMigrationsHistory', 'DataProtectionKeys', 'Initiatives', 'UserAccounts');")"
+if [[ "$app_tables" != t ]]; then
+  echo "Scopewell app tables are missing from $SOURCE_DB. Start the app to apply migrations before backing up; no snapshot was created." >&2
+  exit 1
+fi
+
 mkdir -p "$BACKUP_DIR"
 partial="$(mktemp "$BACKUP_DIR/.local-backup.XXXXXX")"
 trap 'rm -f "$partial"' EXIT

@@ -93,7 +93,7 @@ These commands run from the repository root in PowerShell, Command Prompt, or a 
    docker compose run --build --rm backup-db
    ```
 
-   This writes `backups/local-<UTC timestamp>.dump` using `pg_dump -Fc --no-owner --no-privileges`. No GCP login is needed. The service does not start Postgres implicitly: it fails clearly if the database is unavailable. Optional custom filename (existing files are never overwritten):
+   This writes `backups/local-<UTC timestamp>.dump` using `pg_dump -Fc --no-owner --no-privileges`. No GCP login is needed. The service does not start Postgres implicitly: it fails clearly if the database is unavailable or the app has not applied its migrations yet. Saved dumps are host-readable (0644 on Unix); restrict their permissions or remove them after transfer. Optional custom filename (existing files are never overwritten):
 
    ```text
    docker compose run --rm backup-db team-transfer.dump
@@ -107,7 +107,7 @@ These commands run from the repository root in PowerShell, Command Prompt, or a 
    ```
 
    If using hot reload, stop it with `docker compose --profile dev stop dev` instead; stop any host-side app connected to this Postgres too.
-4. Restore the chosen file. This **replaces the destination public schema and its data**; back up any destination data first. Postgres starts automatically if needed:
+4. Restore the chosen file. This **replaces the destination public schema and its data**; back up any destination data first. Restore checks that the archive contains required app tables before changing the destination, rejecting empty or incomplete schema dumps. Postgres starts automatically if needed:
 
    ```text
    docker compose run --build --rm restore-db backups/team-transfer.dump

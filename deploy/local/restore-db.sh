@@ -34,6 +34,17 @@ if [[ ! -f "$dump" ]]; then
   exit 1
 fi
 
+if ! contents="$(pg_restore --list "$dump")"; then
+  echo "Cannot read snapshot archive; destination was not changed. Choose a complete Scopewell database dump." >&2
+  exit 1
+fi
+for table in __EFMigrationsHistory DataProtectionKeys Initiatives UserAccounts; do
+  if ! awk -v table="$table" '$4 == "TABLE" && $5 == "public" && $6 == table { found = 1 } END { exit !found }' <<< "$contents"; then
+    echo "Snapshot is missing app table public.$table; destination was not changed. Choose a complete Scopewell database dump." >&2
+    exit 1
+  fi
+done
+
 export PGPASSWORD="$TARGET_PASSWORD"
 psql_target() { psql -h "$TARGET_HOST" -p "$TARGET_PORT" -U "$TARGET_USER" -d "$TARGET_DB" -v ON_ERROR_STOP=1 "$@"; }
 
