@@ -1266,6 +1266,11 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
         model.Location = location;
         var calendar = await workCalendar.GetAsync(ct);
         var fingerprint = SizingFingerprint(id, model, calendar);
+        var phaseCosts = initiative.NonLaborCosts.Where(c => c.Phase is not null).Select(c => new
+        {
+            Cost = c, Phase = c.Phase!, Start = c.Phase!.PlannedStart, End = c.Phase!.PlannedEnd,
+            Window = NonLaborCostCalculator.Window(c, initiative)
+        }).ToArray();
         var removed = model.Replace ? SizingRows(initiative.Allocations, false) : [];
         if (model.Replace)
         {
@@ -1390,7 +1395,25 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
             modeNote = string.Empty;
         }
 
-        if (forcePreview || expectedFingerprint != fingerprint && (expectedFingerprint is not null || removed.Count > 0))
+        var costs = phaseCosts.Select(before =>
+        {
+            var phase = initiative.Phases.FirstOrDefault(p => p.Id == before.Phase.Id);
+            if (phase is not null && phase.PlannedStart == before.Start && phase.PlannedEnd == before.End)
+                return null;
+            var line = before.Cost;
+            var window = NonLaborCostCalculator.Window(new InitiativeNonLaborCost
+            {
+                Description = line.Description, Phase = phase, PhaseId = phase?.Id,
+                StartDate = line.StartDate, EndDate = line.EndDate
+            }, initiative);
+            return new ApplySizeCostPreviewRow(line.Id, line.Description, before.Phase.Name, phase is null,
+                before.Window?.Start, before.Window?.End, window?.Start, window?.End,
+                line.BillingModel.ToString(), line.Quantity, line.UnitCost,
+                before.Window is { } oldWindow ? NonLaborCostCalculator.Cost(line.BillingModel, line.UnitCost, line.Quantity, oldWindow.Start, oldWindow.End) : null,
+                window is { } newWindow ? NonLaborCostCalculator.Cost(line.BillingModel, line.UnitCost, line.Quantity, newWindow.Start, newWindow.End) : null);
+        }).OfType<ApplySizeCostPreviewRow>().ToList();
+
+        if (forcePreview || expectedFingerprint != fingerprint && (expectedFingerprint is not null || removed.Count > 0 || costs.Count > 0))
         {
             if (expectedFingerprint is not null)
             {
@@ -1399,7 +1422,7 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
             }
             return View("ApplySizePreview", new ApplySizePreviewModel(id, initiative.Name, model,
                 removed, SizingRows(db.ChangeTracker.Entries<InitiativeAllocation>().Where(e => e.State == EntityState.Added).Select(e => e.Entity), true),
-                SizingProtector.Protect(fingerprint), initiative.PlanningMode == PlanningMode.FixedDuration));
+                SizingProtector.Protect(fingerprint), initiative.PlanningMode == PlanningMode.FixedDuration, costs));
         }
 
         initiative.SizingMethod = model.Method;

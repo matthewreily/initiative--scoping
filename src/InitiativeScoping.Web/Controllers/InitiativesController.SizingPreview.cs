@@ -47,7 +47,7 @@ public partial class InitiativesController
         var rows = db.ChangeTracker.Entries()
             .Where(e => e.Entity is Initiative or Phase or InitiativeAllocation or InitiativeAllocationPerson
                 or InitiativeBusinessUnit or AllocationTemplate or AllocationTemplateLine or SizingConversion
-                or ResourceType or SeniorityLevel or ResourcingClass or Vendor or Pod)
+                or ResourceType or SeniorityLevel or ResourcingClass or Vendor or Pod or InitiativeNonLaborCost)
             .Select(e => new
             {
                 Type = e.Metadata.Name,

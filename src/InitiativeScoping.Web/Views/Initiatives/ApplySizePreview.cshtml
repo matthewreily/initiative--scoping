@@ -27,6 +27,20 @@
         }
     </section>
 }
+<section class="mb-4" aria-label="Affected non-labor costs">
+    <h2 class="h5">Affected non-labor costs (@Model.Costs.Count)</h2>
+    @if (Model.Costs.Count == 0) { <p class="text-muted">None.</p> }
+    @foreach (var row in Model.Costs)
+    {
+        <article class="border rounded p-3 mb-2 text-break">
+            <h3 class="h6">@row.Description — @row.Phase</h3>
+            <p>@(row.PhaseRemoved ? "Phase removed. This cost is kept without a phase and falls back to the initiative dates." : "Phase retained with new dates. This cost follows the updated phase dates.") Explicit cost dates, when set, still take precedence.</p>
+            <div>@row.BillingModel · @row.Quantity × @row.UnitCost.ToString("N2")</div>
+            <div>Before: @row.BeforeStart?.ToString("yyyy-MM-dd") – @row.BeforeEnd?.ToString("yyyy-MM-dd") · @(row.BeforeCost?.ToString("N2") ?? "Unavailable")</div>
+            <div>After: @row.AfterStart?.ToString("yyyy-MM-dd") – @row.AfterEnd?.ToString("yyyy-MM-dd") · @(row.AfterCost?.ToString("N2") ?? "Unavailable")</div>
+        </article>
+    }
+</section>
 <form asp-action="ConfirmApplySize" asp-route-id="@Model.InitiativeId" method="post">
     <input type="hidden" name="Method" value="@Model.Request.Method" />
     <input type="hidden" name="SizeKey" value="@Model.Request.SizeKey" />

@@ -58,6 +58,7 @@ public class ApplySizePreviewTests
     [InlineData("template")]
     [InlineData("calendar")]
     [InlineData("request")]
+    [InlineData("cost")]
     public async Task Changed_data_or_request_requires_review_of_a_fresh_preview(string change)
     {
         await using var factory = new SizingFactory(false);
@@ -77,6 +78,8 @@ public class ApplySizePreviewTests
                     ResourcingClassId = allocation.ResourcingClassId, EstimatedHours = 42, AllocationPercent = 25 });
             if (change == "template")
                 (await db.AllocationTemplates.Include(t => t.Lines).SingleAsync(t => t.Method == SizingMethod.TShirt && t.SizeKey == "L")).Lines.First().Percent += 1;
+            if (change == "cost")
+                db.Add(new InitiativeNonLaborCost { InitiativeId = id, PhaseId = allocation.PhaseId, Description = "New phase cost", UnitCost = 100 });
             if (change == "calendar")
             {
                 var settings = await db.WorkCalendarSettings.FirstOrDefaultAsync();
@@ -94,6 +97,78 @@ public class ApplySizePreviewTests
         Assert.Contains("Data changed since this preview", updated);
         Assert.Equal(before, await State(factory, id));
         Assert.Equal(HttpStatusCode.Redirect, (await Confirm(client, id, updated)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Removed_phase_costs_require_confirmation_even_without_allocations(bool withAllocation, bool explicitDates)
+    {
+        await using var factory = new SizingFactory(false);
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var id = await Seed(factory, true, withAllocation);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Add(new InitiativeNonLaborCost { InitiativeId = id, PhaseId = await db.Phases.Where(p => p.InitiativeId == id).Select(p => p.Id).SingleAsync(),
+                Description = "Monthly phase license", UnitCost = 100,
+                StartDate = explicitDates ? new DateOnly(2026, 1, 10) : null,
+                EndDate = explicitDates ? new DateOnly(2026, 1, 20) : null });
+            await db.SaveChangesAsync();
+        }
+        var before = await State(factory, id);
+        var preview = await Preview(client, id);
+        Assert.Contains("Affected non-labor costs (1)", preview);
+        Assert.Contains("Monthly phase license", preview);
+        Assert.Contains("Phase removed. This cost is kept without a phase", preview);
+        Assert.Contains("100.00", preview);
+        Assert.Contains(explicitDates ? "2026-01-20" : "300.00", preview);
+        Assert.Equal(before, await State(factory, id));
+        Assert.Equal(HttpStatusCode.Redirect, (await Confirm(client, id, preview)).StatusCode);
+        using var verify = factory.Services.CreateScope();
+        var saved = await verify.ServiceProvider.GetRequiredService<AppDbContext>().InitiativeNonLaborCosts.SingleAsync(c => c.InitiativeId == id);
+        Assert.Null(saved.PhaseId);
+        Assert.Equal(100, saved.UnitCost);
+        Assert.Equal(explicitDates ? new DateOnly(2026, 1, 10) : (DateOnly?)null, saved.StartDate);
+        Assert.Equal(explicitDates ? new DateOnly(2026, 1, 20) : (DateOnly?)null, saved.EndDate);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Phase_cost_preview_includes_redating_but_unchanged_phases_apply_directly(bool fixedDuration)
+    {
+        await using var factory = new SizingFactory(false);
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var id = await Seed(factory, fixedDuration, withAllocation: false);
+        int phaseId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var phase = await db.Phases.SingleAsync(p => p.InitiativeId == id);
+            phaseId = phase.Id;
+            if (fixedDuration)
+                phase.Name = (await db.AllocationTemplates.Include(t => t.Lines).SingleAsync(t => t.Method == SizingMethod.TShirt && t.SizeKey == "L")).Lines.First().PhaseName;
+            db.Add(new InitiativeNonLaborCost { InitiativeId = id, PhaseId = phaseId, Description = "Retained phase license", UnitCost = 100 });
+            await db.SaveChangesAsync();
+        }
+        var before = await State(factory, id);
+        var fields = Request();
+        fields["__RequestVerificationToken"] = Fields(await client.GetStringAsync($"/Initiatives/Details/{id}"))["__RequestVerificationToken"];
+        var response = await client.PostAsync($"/Initiatives/ApplySize/{id}", new FormUrlEncodedContent(fields));
+        Assert.Equal(fixedDuration ? HttpStatusCode.OK : HttpStatusCode.Redirect, response.StatusCode);
+        if (fixedDuration)
+        {
+            var preview = await response.Content.ReadAsStringAsync();
+            Assert.Contains("Phase retained with new dates", preview);
+            Assert.Contains("Retained phase license", preview);
+            Assert.Equal(before, await State(factory, id));
+            Assert.Equal(HttpStatusCode.Redirect, (await Confirm(client, id, preview)).StatusCode);
+        }
+        using var verify = factory.Services.CreateScope();
+        Assert.Equal(phaseId, (await verify.ServiceProvider.GetRequiredService<AppDbContext>().InitiativeNonLaborCosts.SingleAsync(c => c.InitiativeId == id)).PhaseId);
     }
 
     [Fact]
@@ -189,6 +264,8 @@ public class ApplySizePreviewTests
                 .Select(a => new { a.Id, a.PhaseId, a.PodId, a.EstimatedHours, a.AllocationPercent }).ToListAsync(),
             Phases = await db.Phases.Where(p => p.InitiativeId == id).OrderBy(p => p.Id)
                 .Select(p => new { p.Id, p.Name, p.PlannedStart, p.PlannedEnd, History = p.DateHistory.Count }).ToListAsync(),
+            Costs = await db.InitiativeNonLaborCosts.Where(c => c.InitiativeId == id).OrderBy(c => c.Id)
+                .Select(c => new { c.Id, c.PhaseId, c.Description, c.UnitCost, c.Quantity, c.StartDate, c.EndDate }).ToListAsync(),
             Audits = await db.AuditEvents.CountAsync(a => a.EntityId == id.ToString() && a.Entity == nameof(Initiative))
         });
     }
