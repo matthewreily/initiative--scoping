@@ -94,6 +94,18 @@ services:
       TARGET_PASSWORD: "${POSTGRES_PASSWORD:-devpass}"
       CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
 
+  # Back up the already-running local Postgres; deliberately does not start it as a dependency.
+  backup-db:
+    build:
+      context: deploy/local
+      dockerfile: Dockerfile.pull-db
+    profiles: ["tools"]
+    entrypoint: ["backup-db"]
+    volumes:
+      - ./backups:/backups
+    environment:
+      SOURCE_PASSWORD: "${POSTGRES_PASSWORD:-devpass}"
+
   # Restore a snapshot from ./backups (see deploy/local/restore-db.sh):
   # `docker compose run --rm restore-db [backups/<file>.dump]` (default: newest).
   restore-db:

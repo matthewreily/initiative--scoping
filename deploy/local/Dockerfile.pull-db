@@ -1,4 +1,4 @@
-# Tooling image for `docker compose run --rm pull-dev-db` / `restore-db`: gcloud (reads the host login
+# Tooling image for `docker compose run --rm pull-dev-db` / `backup-db` / `restore-db`: gcloud (reads the host login
 # mounted at /root/.config/gcloud), Cloud SQL Auth Proxy and the PostgreSQL 16 client.
 FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine
 ARG TARGETARCH=amd64
@@ -9,6 +9,8 @@ RUN apk add --no-cache postgresql16-client bash curl \
  && chmod +x /usr/local/bin/cloud-sql-proxy
 COPY pull-dev-db.sh /usr/local/bin/pull-dev-db
 COPY restore-db.sh /usr/local/bin/restore-db
-RUN sed -i 's/\r$//' /usr/local/bin/pull-dev-db /usr/local/bin/restore-db \
- && chmod +x /usr/local/bin/pull-dev-db /usr/local/bin/restore-db
+COPY backup-db.sh /usr/local/bin/backup-db
+COPY dump-db.sh /usr/local/bin/dump-db
+RUN sed -i 's/\r$//' /usr/local/bin/pull-dev-db /usr/local/bin/restore-db /usr/local/bin/backup-db /usr/local/bin/dump-db \
+ && chmod +x /usr/local/bin/pull-dev-db /usr/local/bin/restore-db /usr/local/bin/backup-db /usr/local/bin/dump-db
 ENTRYPOINT ["pull-dev-db"]

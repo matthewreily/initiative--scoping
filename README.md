@@ -83,6 +83,45 @@ It replaces the local `public` schema with a fresh dump, skips the Data Protecti
 
 To run the app exactly as it ships (published image, no hot reload): `docker compose up --build` → http://localhost:18080.
 
+#### Back up and move data between machines
+
+These commands run from the repository root in PowerShell, Command Prompt, or a macOS/Linux terminal; only Docker with Compose v2 is needed. They back up the **Docker PostgreSQL** database, not the SQLite database used by host-side .NET development. Dumps contain real application data and potentially sensitive Data Protection keys. `backups/` is git-ignored: store and transfer dumps securely, never commit them, and only restore trusted dumps.
+
+1. On the source machine, create a `backups/` folder in the repository root using your file manager before the first backup, so it belongs to your host user rather than Docker's root user. Make sure local Postgres is running and healthy (`docker compose ps postgres`; start it with `docker compose up -d postgres` if needed). Create a consistent custom-format snapshot:
+
+   ```text
+   docker compose run --build --rm backup-db
+   ```
+
+   This writes `backups/local-<UTC timestamp>.dump` using `pg_dump -Fc --no-owner --no-privileges`. No GCP login is needed. The service does not start Postgres implicitly: it fails clearly if the database is unavailable or the app has not applied its migrations yet. Saved dumps stay private (0600 on Unix), and ownership is set to the owner of `backups/` where supported. If the mount does not support changing ownership, the backup still completes with private permissions; use your container runtime's file-copy facilities if your host user cannot read it. Optional custom filename (existing files are never overwritten):
+
+   ```text
+   docker compose run --rm backup-db team-transfer.dump
+   ```
+
+2. Copy the `.dump` file into the other machine's clone's `backups/` folder (create the folder if needed), using your normal secure file-transfer tool or file manager. Use the same or newer application revision on the destination; restoring does not downgrade a database schema.
+3. On the destination, stop the application before replacing the database. For the published service:
+
+   ```text
+   docker compose stop web
+   ```
+
+   If using hot reload, stop it with `docker compose --profile dev stop dev` instead; stop any host-side app connected to this Postgres too.
+4. Restore the chosen file. This **replaces the destination public schema and its data**; back up any destination data first. Restore checks that the archive contains required app tables before changing the destination, rejecting empty or incomplete schema dumps. Postgres starts automatically if needed:
+
+   ```text
+   docker compose run --build --rm restore-db backups/team-transfer.dump
+   ```
+
+   Substitute the actual copied filename. With no filename, `docker compose run --rm restore-db` selects the newest `backups/*.dump` by modification time, including both `local-*.dump` and saved dev snapshots; an explicit filename is safest when several files exist. Restore clears `DataProtectionKeys` intentionally: source-machine auth, antiforgery and TempData cookies should not remain valid on the destination, and GCP-wrapped keys may not be decryptable there. New keys are generated on app startup/use; sign in again and refresh any open forms. All other application data is retained.
+5. Start the application; pending migrations run automatically:
+
+   ```text
+   docker compose up -d --build web
+   ```
+
+   Or resume hot reload with `docker compose --profile dev up -d dev`. The destination uses its own `.env` connection/password settings, not source database roles or grants. Do **not** use `docker compose down -v` for this workflow: it deletes the local database volume.
+
 #### Demo from a dev snapshot
 
 Save a copy of the GCP dev database to a file once, then restore it into Docker whenever you need a demo (no GCP access needed after step 2). Snapshots go to `./backups/` (git-ignored; they hold real dev data, so don't share them outside the team).
