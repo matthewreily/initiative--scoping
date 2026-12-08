@@ -39,9 +39,9 @@ public class HomeController(AppDbContext db, ICurrentUser currentUser) : Control
         if (initiatives.Count == 0) return [];
         var updated = initiatives.ToDictionary(i => i.Id, i => i.CreatedAt);
         var keys = initiatives.Select(i => i.Id.ToString()).ToList();
-        var events = await db.AuditEvents.AsNoTracking().Where(e =>
+        var events = await db.AuditEvents.AsNoTracking().Where(e => e.Action != AuditActions.Export && (
             e.Entity == nameof(Initiative) && keys.Contains(e.EntityId) ||
-            e.Entity == nameof(Phase) || e.Entity == nameof(InitiativeAllocation) || e.Entity == nameof(InitiativeNonLaborCost))
+            e.Entity == nameof(Phase) || e.Entity == nameof(InitiativeAllocation) || e.Entity == nameof(InitiativeNonLaborCost)))
             .Select(e => new { e.Entity, e.EntityId, e.At, e.DiffJson }).ToListAsync(ct);
         foreach (var e in events)
         {
@@ -53,11 +53,11 @@ public class HomeController(AppDbContext db, ICurrentUser currentUser) : Control
                     using var json = JsonDocument.Parse(e.DiffJson);
                     var root = json.RootElement;
                     if (root.ValueKind != JsonValueKind.Object) continue;
-                    if (e.Entity == nameof(Phase) && root.TryGetProperty("Id", out var phaseOwner) && phaseOwner.TryGetInt32(out var owner)) id = owner;
+                    if (e.Entity == nameof(Phase) && root.TryGetProperty("Id", out var phaseOwner) && phaseOwner.ValueKind == JsonValueKind.Number && phaseOwner.TryGetInt32(out var owner)) id = owner;
                     else
                     {
                         if (root.TryGetProperty("After", out var after)) root = after;
-                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("InitiativeId", out var value) && value.TryGetInt32(out var initiativeId)) id = initiativeId;
+                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("InitiativeId", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var initiativeId)) id = initiativeId;
                     }
                 }
                 catch (JsonException) { }
