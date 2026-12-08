@@ -84,3 +84,28 @@ test('unmapped entries keep distinct source references and mapping actions at bo
   }
   console.log('UNMAPPED_REFERENCES 1024/1440 light/dark: distinct references, import links and Assign actions visible; no overflow or scrolling tables');
 });
+
+test('Project sorting ignores source-reference and import text', async ({ page }) => {
+  const project = uniqueName('ABC');
+  const projects = [project, `${project}-1`, `${project}-10`];
+  await page.goto('/Actuals');
+  await page.getByLabel('Actuals CSV file').setInputFiles({ name: 'project-sort.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    'ExternalProjectId,ExternalPersonId,WorkDate,Hours,Cost,Reference\n' + projects.map((id, index) => `${id},unknown-person,${isoDate(0)},8,500,${uniqueName(`sort-ref-${index}`)}`).join('\n')
+  ) });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/Actuals/Unmapped');
+    const header = page.locator('#entries-table thead th').nth(3);
+    const rows = page.locator('#entries-table tbody tr').filter({ hasText: project });
+    const sortedProjects = () => rows.evaluateAll(rows => rows.map(row => (row as HTMLTableRowElement).cells[3].firstChild!.textContent!.trim()));
+    await header.click();
+    await expect(header).toHaveAttribute('aria-sort', 'ascending');
+    expect(await sortedProjects()).toEqual(projects);
+    await header.click();
+    await expect(header).toHaveAttribute('aria-sort', 'descending');
+    expect(await sortedProjects()).toEqual([...projects].reverse());
+    await fit(page);
+  }
+  console.log('PROJECT_SORT 1024/1440: ABC, ABC-1, ABC-10 sort by project ID in both directions');
+});
