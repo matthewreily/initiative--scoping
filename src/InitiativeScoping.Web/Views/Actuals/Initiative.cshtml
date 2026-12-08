@@ -12,6 +12,7 @@
     <a class="btn btn-outline-secondary btn-sm" asp-controller="Lifecycle" asp-action="Baselines" asp-route-id="@i.Id">Baselines</a>
 </div>
 
+<div class="actuals-comparison">
 @if (v.Baseline is null)
 {
     <div class="alert alert-secondary py-2">No baseline yet &mdash; variance is shown against zero until the initiative is activated.</div>
@@ -25,6 +26,13 @@
     <div class="alert alert-warning py-2">@v.UnpricedEntries mapped entr@(v.UnpricedEntries == 1 ? "y has" : "ies have") no matching published rate and count as $0.</div>
 }
 
+@if (!v.HasActuals)
+{
+    <div class="alert alert-secondary" role="status"><strong>No actuals recorded</strong><p class="mb-0">Import actuals or add an adjustment to see variances and a completion projection. A recorded zero counts as data.</p></div>
+    <p class="text-muted">Baseline: @v.BaselineCost.ToString("C0") · @v.BaselineHours.ToString("N1") h</p>
+}
+else
+{
 <div class="row g-3 mb-4">
     <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Baseline v@(v.Baseline?.Version)</div><div class="fs-4">@v.BaselineCost.ToString("C0")</div><div class="small text-muted">@v.BaselineHours.ToString("N1") h</div></div></div></div>
     <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Actual to date</div><div class="fs-4">@v.ActualCost.ToString("C0")</div><div class="small text-muted">@v.ActualHours.ToString("N1") h</div></div></div></div>
@@ -39,7 +47,7 @@
 </div>
 
 <div class="row g-4">
-    <div class="col-lg-6">
+    <div class="col-12">
         <h2 class="h5">By phase <span class="text-muted small fw-normal">(actuals assigned by work date)</span></h2>
         <div class="table-responsive">
         <table class="table table-sm">
@@ -63,7 +71,7 @@
         </table>
         </div>
     </div>
-    <div class="col-lg-6">
+    <div class="col-12">
         <h2 class="h5">By resource type <span class="text-muted small fw-normal">(from the person roster)</span></h2>
         <div class="table-responsive">
         <table class="table table-sm">
@@ -135,6 +143,7 @@
     </div>
 </div>
 
+}
 <h2 class="h5 mt-4">Adjustments</h2>
 <p class="text-muted small">Manual corrections to actuals (e.g. vendor invoices not in the time system, software license invoices). Adjustments add to sourced actuals, count against their cost category, and are audited.</p>
 <div class="table-responsive">
@@ -209,4 +218,5 @@
     @if (Model.Entries.Count > 500) { <tr data-nosort><td colspan="6" class="text-muted">Showing the 500 most recent of @Model.Entries.Count entries.</td></tr> }
     </tbody>
 </table>
+</div>
 </div>

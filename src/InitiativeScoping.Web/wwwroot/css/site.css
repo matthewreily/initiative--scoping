@@ -517,6 +517,8 @@ th .help-hint { font-weight: 600; }
 
 /* Team-tab user picker */
 .user-picker { position: relative; }
+.actuals-comparison table { table-layout: fixed; width: 100%; }
+.actuals-comparison :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
 .nav-account { display: flex; align-items: center; gap: .75rem; flex-wrap: nowrap; margin-left: auto; }
 .nav-account form { white-space: nowrap; min-width: 0; }
 .nav-account .navbar-text { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
