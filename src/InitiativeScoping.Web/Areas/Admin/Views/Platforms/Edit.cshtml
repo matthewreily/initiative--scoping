@@ -1,5 +1,5 @@
 @model PlatformEditModel
-@{ ViewData["Title"] = "Edit Platform"; }
+@{ ViewData["Title"] = Model.Id == 0 ? "Create Platform" : "Edit Platform"; }
 <h2 class="h4">@ViewData["Title"]</h2>
 <form method="post" class="col-12 col-lg-8">
     <div asp-validation-summary="All" class="text-danger"></div>

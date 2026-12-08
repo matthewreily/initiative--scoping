@@ -2,6 +2,43 @@ import { test, expect } from '@playwright/test';
 import { addPhase, applySize, createInitiative, isoDate, uniqueName } from './helpers';
 
 test.describe('Initiative planning', () => {
+  test('replacing customized allocations previews, cancels safely and requires confirmation', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    const id = await createInitiative(page, uniqueName('E2E Sizing preview'));
+    await applySize(page, 'M');
+    const edits = () => page.locator('#allocations-table a[data-panel="Edit allocation"]');
+    const original = await edits().evaluateAll(links => links.map(link => link.getAttribute('href')));
+    await page.goto(original[0]!);
+    await page.locator('#EstimatedHours').fill('123.5');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp('/Initiatives/Details/' + id));
+    const preview = async () => {
+      const form = page.locator('form[action*="/ApplySize"]').first();
+      await form.locator('select[name="SizeKey"]').selectOption('L');
+      await form.getByRole('button', { name: /apply/i }).click();
+      await expect(page.getByRole('heading', { name: 'Preview Apply Size', exact: true })).toBeVisible();
+    };
+    await preview();
+    await expect(page.getByRole('region', { name: 'Allocations to remove' })).toContainText('123.50');
+    await expect(page.getByRole('region', { name: 'Allocations to create' }).locator('article')).toHaveCount(6);
+    const fit = await page.evaluate(() => ({
+      viewport: innerWidth, document: document.documentElement.scrollWidth,
+      scrollingTables: [...document.querySelectorAll('table')].filter(t => t.scrollWidth > t.clientWidth).length
+    }));
+    console.log('APPLY_SIZE_PREVIEW_FIT', JSON.stringify(fit));
+    expect(fit.document).toBeLessThanOrEqual(fit.viewport);
+    expect(fit.scrollingTables).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath('apply-size-preview-1024.png'), fullPage: true });
+    await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+    expect(await edits().evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(original);
+    await preview();
+    await page.getByRole('button', { name: 'Confirm Apply Size', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp('/Initiatives/Details/' + id));
+    const replacements = await edits().evaluateAll(links => links.map(link => link.getAttribute('href')));
+    expect(replacements).toHaveLength(6);
+    expect(replacements.every(href => !original.includes(href))).toBeTruthy();
+  });
+
   test('create initiative, add a phase, apply size, forecast is priced and explainable', async ({ page }) => {
     const name = uniqueName('E2E Plan');
     const id = await createInitiative(page, name);

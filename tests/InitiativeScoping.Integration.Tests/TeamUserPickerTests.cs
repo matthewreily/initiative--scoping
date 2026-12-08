@@ -88,6 +88,33 @@ public class TeamUserPickerTests
         Assert.DoesNotContain("search the company directory", await client.GetStringAsync($"/Initiatives/Details/{id}"));
     }
 
+    [Fact]
+    public async Task Removing_a_member_uses_the_display_name_for_accessibility_confirmation_and_feedback()
+    {
+        await using var f = new WebAppFactory();
+        var client = f.CreateClient(NoRedirect);
+        var id = await CreateInitiativeAsync(f, client);
+        var userId = $"remove-{Guid.NewGuid():N}";
+        const string name = "Pat O'Neil";
+        await PostFormAsync(client, $"/Initiatives/Details/{id}", $"/Initiatives/AddMember/{id}", new()
+        {
+            ["UserId"] = userId, ["DisplayName"] = name, ["Email"] = "pat.remove@example.com"
+        });
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync($"/Initiatives/Details/{id}"));
+        Assert.Contains($"aria-label=\"Remove {name}", html);
+        Assert.Contains($"data-confirm=\"Remove {name}", html);
+        Assert.Contains("onsubmit=\"return confirm(this.dataset.confirm);\"", html);
+        Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, $"/Initiatives/Details/{id}", $"/Initiatives/RemoveMember/{id}",
+            new() { ["userId"] = userId })).StatusCode);
+        html = WebUtility.HtmlDecode(await client.GetStringAsync($"/Initiatives/Details/{id}"));
+        Assert.Contains($"{name} (pat.remove@example.com) removed.", html);
+        Assert.DoesNotContain($"{userId} removed.", html);
+        using var scope = f.Services.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().InitiativeMembers.AnyAsync(m => m.InitiativeId == id && m.UserId == userId));
+        Assert.Equal(HttpStatusCode.NotFound, (await PostFormAsync(client, $"/Initiatives/Details/{id}", $"/Initiatives/RemoveMember/{id}",
+            new() { ["userId"] = userId })).StatusCode);
+    }
+
     private sealed record PickerOption(string Id, string Name, string Email, string Source);
     private sealed record PickerResult(List<PickerOption> Users, string? Error, bool DirectoryAvailable);
 

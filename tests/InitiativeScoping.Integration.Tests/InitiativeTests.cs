@@ -556,6 +556,27 @@ public class InitiativeTests(WebAppFactory factory) : IClassFixture<WebAppFactor
         Assert.Contains("No sizing conversion", await client.GetStringAsync(details));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task New_members_default_to_Contributor_and_Owner_can_still_be_chosen(bool owner)
+    {
+        var client = factory.CreateClient(NoRedirect);
+        var id = await CreateInitiativeAsync(client, "Default member role");
+        var details = $"/Initiatives/Details/{id}";
+        var html = await client.GetStringAsync(details);
+        var select = Regex.Match(html, "<select[^>]*id=\"role\"[\\s\\S]*?</select>").Value;
+        Assert.Matches($"<option(?=[^>]*selected)(?=[^>]*value=\"{(int)InitiativeMemberRole.Contributor}\")[^>]*>Contributor</option>", select);
+        var userId = $"member-{Guid.NewGuid():N}";
+        Dictionary<string, string> fields = new() { ["UserId"] = userId };
+        if (owner) fields["Role"] = nameof(InitiativeMemberRole.Owner);
+        Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, details, $"/Initiatives/AddMember/{id}", fields)).StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var member = await db.InitiativeMembers.SingleAsync(m => m.InitiativeId == id && m.UserId == userId);
+        Assert.Equal(owner ? InitiativeMemberRole.Owner : InitiativeMemberRole.Contributor, member.Role);
+    }
+
     [Fact]
     public async Task Last_owner_cannot_be_removed()
     {

@@ -27,7 +27,7 @@
             <div class="btn-group btn-group-sm" role="group" aria-label="Rows per page">
                 @foreach (var s in Paging.Sizes)
                 {
-                    <a class="btn btn-outline-secondary @(s == Model.PageSize ? "active" : "")" aria-pressed="@(s == Model.PageSize ? "true" : "false")" href="@Model.Url(1, s)">@s</a>
+                    <a class="btn btn-outline-secondary @(s == Model.PageSize ? "active" : "")" aria-current="@(s == Model.PageSize ? "true" : null)" href="@Model.Url(1, s)">@s</a>
                 }
             </div>
         </div>

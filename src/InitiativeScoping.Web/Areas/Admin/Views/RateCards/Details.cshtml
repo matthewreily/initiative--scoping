@@ -85,10 +85,11 @@ else if (card.Status == RateCardStatus.Retired)
             <tbody>
             @foreach (var e in card.Entries)
             {
+                var entryLabel = $"{e.ResourceType!.Name}, {e.Seniority!.Name}, {e.Location}, {e.ResourcingClass?.Name}, {e.Vendor?.Name ?? "any vendor"}, entry {e.Id}";
                 <tr>
                     @if (Model.IsEditable)
                     {
-                        <td><input type="checkbox" class="form-check-input" name="entryIds" value="@e.Id" data-bulk-item aria-label="Select entry" /></td>
+                        <td><input type="checkbox" class="form-check-input" name="entryIds" value="@e.Id" data-bulk-item aria-label="Select @entryLabel" /></td>
                     }
                     <td>@e.ResourceType!.Name</td>
                     <td data-sort="@e.Seniority!.SortOrder">@e.Seniority.Name</td>
@@ -99,8 +100,8 @@ else if (card.Status == RateCardStatus.Retired)
                         @if (Model.IsEditable)
                         {
                             <div class="d-inline-flex gap-1 justify-content-end">
-                                <input type="number" name="rates[@e.Id]" value="@e.HourlyRate" step="0.01" min="0" class="form-control form-control-sm text-end" style="width: 7rem" aria-label="Hourly rate" />
-                                <button type="submit" formaction="@Url.Action("UpdateEntry", new { id = card.Id })" name="entryId" value="@e.Id" class="btn btn-outline-primary btn-sm">Save</button>
+                                <input type="number" name="rates[@e.Id]" value="@e.HourlyRate" step="0.01" min="0" class="form-control form-control-sm text-end" style="width: 7rem" aria-label="Hourly rate for @entryLabel" />
+                                <button type="submit" formaction="@Url.Action("UpdateEntry", new { id = card.Id })" name="entryId" value="@e.Id" class="btn btn-outline-primary btn-sm" aria-label="Save @entryLabel">Save</button>
                             </div>
                         }
                         else
@@ -111,7 +112,7 @@ else if (card.Status == RateCardStatus.Retired)
                     <td class="text-end">
                         @if (Model.IsEditable)
                         {
-                            <button type="submit" formaction="@Url.Action("DeleteEntry", new { id = card.Id })" name="entryId" value="@e.Id" class="btn btn-outline-danger btn-sm" onclick="return confirm('Remove this entry?');" aria-label="Remove entry">&times;</button>
+                            <button type="submit" formaction="@Url.Action("DeleteEntry", new { id = card.Id })" name="entryId" value="@e.Id" class="btn btn-outline-danger btn-sm" onclick="return confirm('Remove this entry?');" aria-label="Remove @entryLabel">&times;</button>
                         }
                     </td>
                 </tr>
@@ -155,7 +156,7 @@ else if (card.Status == RateCardStatus.Retired)
                                 <select asp-for="NewEntry.SeniorityId" asp-items="Model.Seniorities" class="form-select form-select-sm" name="SeniorityId"></select>
                             </div>
                             <div class="col">
-                                <label asp-for="NewEntry.ResourcingClassId" class="form-label small"></label>
+                            <label for="entry-class" class="form-label small">Resourcing class</label>
                                 <select asp-for="NewEntry.ResourcingClassId" asp-items="Model.ResourcingClasses" class="form-select form-select-sm" name="ResourcingClassId" id="entry-class"></select>
                             </div>
                         </div>
@@ -194,7 +195,7 @@ else if (card.Status == RateCardStatus.Retired)
                 <div class="card-body">
                     <form asp-action="Import" asp-route-id="@card.Id" method="post" enctype="multipart/form-data">
                         <div class="mb-2">
-                            <input type="file" name="File" accept=".csv,text/csv" class="form-control form-control-sm" required />
+                            <input type="file" name="File" accept=".csv,text/csv" class="form-control form-control-sm" aria-label="Rate card CSV file" required />
                         </div>
                         <div class="form-check mb-2">
                             <input type="checkbox" name="Replace" value="true" class="form-check-input" id="replace" />

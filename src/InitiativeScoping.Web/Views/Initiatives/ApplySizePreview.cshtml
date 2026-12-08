@@ -1,0 +1,55 @@
+@model ApplySizePreviewModel
+@{ ViewData["Title"] = "Preview Apply Size"; }
+<h1 class="h3">Preview Apply Size</h1>
+<p class="text-break">@Model.InitiativeName — @Model.Request.Method @Model.Request.SizeKey</p>
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+<div class="alert alert-warning">
+    Nothing has been saved. Confirming removes the allocations below, including their named seats and pod links.
+    @if (Model.FixedDuration)
+    {
+        <span>The phase schedule will also be re-tiled across the target window. Review the proposed dates below.</span>
+    }
+</div>
+<p class="text-break">New allocations: @Model.Request.Location. The new rows come from the sizing template, not the existing allocations.</p>
+@foreach (var group in new[] { (Title: "Allocations to remove", Rows: Model.Removed), (Title: "Allocations to create", Rows: Model.Created) })
+{
+    <section class="mb-4" aria-label="@group.Title">
+        <h2 class="h5">@group.Title (@group.Rows.Count)</h2>
+        @if (group.Rows.Count == 0) { <p class="text-muted">None.</p> }
+        @foreach (var row in group.Rows)
+        {
+            <article class="border rounded p-3 mb-2 text-break">
+                <h3 class="h6 mb-1">@row.Phase — @row.ResourceType — @row.Seniority</h3>
+                <div class="small text-muted">@row.Start?.ToString("yyyy-MM-dd") – @row.End?.ToString("yyyy-MM-dd")</div>
+                <div>@row.Quantity seat(s) · @(row.Percent?.ToString("0.##") ?? "—")% per seat · @row.Hours.ToString("N2") hours per seat · @((row.Hours * row.Quantity).ToString("N2")) total hours</div>
+                <div class="small">@row.Origin</div>
+            </article>
+        }
+    </section>
+}
+<section class="mb-4" aria-label="Affected non-labor costs">
+    <h2 class="h5">Affected non-labor costs (@Model.Costs.Count)</h2>
+    @if (Model.Costs.Count == 0) { <p class="text-muted">None.</p> }
+    @foreach (var row in Model.Costs)
+    {
+        <article class="border rounded p-3 mb-2 text-break">
+            <h3 class="h6">@row.Description — @row.Phase</h3>
+            <p>@(row.PhaseRemoved ? "Phase removed. This cost is kept without a phase and falls back to the initiative dates." : "Phase retained with new dates. This cost follows the updated phase dates.") Explicit cost dates, when set, still take precedence.</p>
+            <div>@row.BillingModel · @row.Quantity × @row.UnitCost.ToString("N2")</div>
+            <div>Before: @row.BeforeStart?.ToString("yyyy-MM-dd") – @row.BeforeEnd?.ToString("yyyy-MM-dd") · @(row.BeforeCost?.ToString("N2") ?? "Unavailable")</div>
+            <div>After: @row.AfterStart?.ToString("yyyy-MM-dd") – @row.AfterEnd?.ToString("yyyy-MM-dd") · @(row.AfterCost?.ToString("N2") ?? "Unavailable")</div>
+        </article>
+    }
+</section>
+<form asp-action="ConfirmApplySize" asp-route-id="@Model.InitiativeId" method="post">
+    <input type="hidden" name="Method" value="@Model.Request.Method" />
+    <input type="hidden" name="SizeKey" value="@Model.Request.SizeKey" />
+    <input type="hidden" name="Location" value="@Model.Request.Location" />
+    <input type="hidden" name="BusinessUnitId" value="@Model.Request.BusinessUnitId" />
+    <input type="hidden" name="ResourcingClassId" value="@Model.Request.ResourcingClassId" />
+    <input type="hidden" name="VendorId" value="@Model.Request.VendorId" />
+    <input type="hidden" name="Replace" value="@Model.Request.Replace.ToString().ToLowerInvariant()" />
+    <input type="hidden" name="proof" value="@Model.Proof" />
+    <button class="btn btn-danger" type="submit">Confirm Apply Size</button>
+    <a class="btn btn-outline-secondary" asp-action="Details" asp-route-id="@Model.InitiativeId" asp-fragment="pane-plan">Cancel</a>
+</form>

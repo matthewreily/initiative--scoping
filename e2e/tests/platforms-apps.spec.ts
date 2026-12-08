@@ -17,6 +17,10 @@ test('platform/app ownership filters, consistency cleanup, suggestions and publi
   const other = uniqueName('Other platform');
   async function catalog(kind: string, name: string, parent?: string) {
     await page.goto(`/Admin/${kind}/Create`);
+    const label = kind === 'Platforms' ? 'Platform' : 'Application';
+    await expect(page).toHaveTitle(new RegExp('^Create ' + label));
+    await expect(page.getByRole('heading', { name: 'Create ' + label, exact: true })).toBeVisible();
+    await expect(page.locator('.breadcrumb [aria-current="page"]')).toHaveText('Create ' + label);
     await page.locator('#Name').fill(name);
     if (parent) await page.locator('#PlatformId').selectOption({ label: parent });
     await fit(page, `${kind.toUpperCase()}_EDIT_FIT 1024`);
@@ -36,6 +40,9 @@ test('platform/app ownership filters, consistency cleanup, suggestions and publi
   await expect(page.locator('.card').filter({ has: page.getByRole('heading', { name: platform, exact: true }) })).toContainText(app);
   const pod = uniqueName('Directory ownership pod');
   await page.goto('/Admin/Pods/Create');
+  await expect(page).toHaveTitle(/^Create Development Pod/);
+  await expect(page.getByRole('heading', { name: 'Create Development Pod', exact: true })).toBeVisible();
+  await expect(page.locator('.breadcrumb [aria-current="page"]')).toHaveText('Create Development Pod');
   await page.locator('#Name').fill(pod);
   await page.locator('#BusinessUnitId').selectOption({ index: 1 });
   const bu = await page.locator('#BusinessUnitId option:checked').textContent();
@@ -64,10 +71,12 @@ test('platform/app ownership filters, consistency cleanup, suggestions and publi
   await page.goto(`/Initiatives/DevelopmentPods/${id}`);
   await page.getByRole('checkbox', { name: platform, exact: true }).check();
   await page.getByRole('button', { name: 'Save tags' }).click();
+  await expect(page.locator('[data-flash]')).toContainText('Tags saved');
   await expect(page.getByText(`Platform: ${platform}`, { exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: platform, exact: true }).uncheck();
   await page.getByRole('checkbox', { name: app, exact: true }).check();
   await page.getByRole('button', { name: 'Save tags' }).click();
+  await expect(page.locator('[data-flash]')).toContainText('Tags saved');
   await expect(page.getByText(`Application: ${app}`, { exact: true })).toBeVisible();
   await fit(page, 'INITIATIVE_TAGS_FIT 1024');
   await page.goto('/Pods');

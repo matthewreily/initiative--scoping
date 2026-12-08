@@ -12,6 +12,38 @@ namespace InitiativeScoping.Integration.Tests;
 public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
 {
     [Theory]
+    [InlineData("Platforms", "Platform", "Platform")]
+    [InlineData("Applications", "Application", "Application")]
+    [InlineData("Pods", "Development Pod", "Development Pods")]
+    public async Task Catalog_create_and_edit_titles_headings_and_breadcrumbs_match_the_action(string controller, string createLabel, string editLabel)
+    {
+        var client = Client();
+        var create = $"/Admin/{controller}/Create";
+        void AssertTitle(string html, string title)
+        {
+            Assert.Contains($"<title>{title}", html);
+            Assert.Contains($"<h2 class=\"h4\">{title}</h2>", html);
+            Assert.Contains($"aria-current=\"page\">{title}</li>", html);
+        }
+        AssertTitle(await client.GetStringAsync(create), $"Create {createLabel}");
+        AssertTitle(await (await Post(client, create, create, ("Name", ""))).Content.ReadAsStringAsync(), $"Create {createLabel}");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var name = $"Page titles {Guid.NewGuid():N}";
+        var bu = await db.BusinessUnits.FirstAsync();
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, create, create, ("Name", name), ("BusinessUnitId", bu.Id.ToString()), ("IsActive", "true"))).StatusCode);
+        var id = controller switch
+        {
+            "Platforms" => await db.Platforms.Where(x => x.Name == name).Select(x => x.Id).SingleAsync(),
+            "Applications" => await db.Applications.Where(x => x.Name == name).Select(x => x.Id).SingleAsync(),
+            _ => await db.Pods.Where(x => x.Name == name).Select(x => x.Id).SingleAsync()
+        };
+        var edit = $"/Admin/{controller}/Edit/{id}";
+        AssertTitle(await client.GetStringAsync(edit), $"Edit {editLabel}");
+        AssertTitle(await (await Post(client, edit, edit, ("Name", ""))).Content.ReadAsStringAsync(), $"Edit {editLabel}");
+    }
+
+    [Theory]
     [InlineData("Platforms", ";")]
     [InlineData("Platforms", ":")]
     [InlineData("Applications", ";")]
@@ -152,14 +184,18 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         var html = await client.GetStringAsync(page);
         Assert.Contains("Application: " + app.Name, html);
         Assert.Contains("Platform: " + platform.Name, html);
+        Assert.Contains("Tags saved", html);
         Assert.DoesNotContain(inactive.Name, html);
         Assert.Single(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
         await Post(client, page, action, ("platformIds", "2147483647"));
+        Assert.DoesNotContain("Tags saved", await client.GetStringAsync(page));
         Assert.Single(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
         await Post(client, page, action);
         Assert.Empty(await db.InitiativePlatforms.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
         Assert.Empty(await db.InitiativeApplications.Where(x => x.InitiativeId == initiative.Id).ToListAsync());
-        Assert.Contains("No active pods own", await client.GetStringAsync(page));
+        html = await client.GetStringAsync(page);
+        Assert.Contains("No active pods own", html);
+        Assert.Contains("Tags saved", html);
     }
 
     [Fact]
