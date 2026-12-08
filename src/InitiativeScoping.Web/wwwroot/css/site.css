@@ -517,6 +517,15 @@ th .help-hint { font-weight: 600; }
 
 /* Team-tab user picker */
 .user-picker { position: relative; }
+.nav-account { display: flex; align-items: center; gap: .75rem; flex-wrap: nowrap; margin-left: auto; }
+.nav-account form { white-space: nowrap; min-width: 0; }
+.nav-account .navbar-text { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-account .theme-toggle { margin-left: 0 !important; }
+@media (min-width: 576px) and (max-width: 1399.98px) {
+  .navbar .navbar-collapse { display: grid !important; grid-template-columns: minmax(0, 1fr) auto auto; gap: .35rem 1rem; }
+  .navbar .navbar-nav { grid-column: 1 / -1; }
+  .navbar .nav-search, .navbar-collapse > .dropdown { margin: 0 !important; }
+}
 .layout-editor { width: 100%; max-width: 64rem; }
 .layout-editor > .row > [class*="col-"] { flex: 1 1 18rem; max-width: 100%; }
 .layout-editor #lines { table-layout: fixed; width: 100%; }
