@@ -1,0 +1,57 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { createInitiative, uniqueName } from './helpers';
+
+async function fit(page: Page) {
+  const result = await page.evaluate(() => ({
+    viewport: innerWidth, document: document.documentElement.scrollWidth,
+    tables: [...document.querySelectorAll('table')].filter(t => t.scrollWidth > t.clientWidth + 1 || (t.parentElement!.classList.contains('table-responsive') && t.parentElement!.scrollWidth > t.parentElement!.clientWidth + 1)).length
+  }));
+  expect(result.document).toBeLessThanOrEqual(result.viewport);
+  expect(result.tables).toBe(0);
+}
+
+test('explicit column choices and Show all override responsive defaults and survive reload', async ({ page }, testInfo) => {
+  const output = process.env.UX_REVIEW_ARTIFACTS ?? testInfo.outputPath('screenshots');
+  await mkdir(output, { recursive: true });
+  await createInitiative(page, uniqueName('Column choices'));
+  for (const theme of ['light', 'dark']) {
+    for (const width of [1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/Portfolio');
+      await page.evaluate(theme => {
+        localStorage.removeItem('is.columns:/Portfolio#portfolio-table');
+        localStorage.removeItem('is.columns:/Portfolio#portfolio-table:shown');
+        localStorage.setItem('is-theme', theme);
+      }, theme);
+      await page.reload();
+      const baseline = page.locator('#portfolio-table thead th').nth(5);
+      const bu = page.locator('#portfolio-table thead th').nth(1);
+      const baselineCells = page.locator('#portfolio-table tbody tr td:nth-child(6), #portfolio-table tfoot td:nth-child(6)');
+      await expect(baseline).toBeHidden();
+      await page.getByRole('button', { name: 'Columns', exact: true }).click();
+      const choice = page.getByRole('checkbox', { name: /^Baseline/ });
+      await expect(choice).not.toBeChecked();
+      await choice.check();
+      await expect(baseline).toBeVisible();
+      for (const cell of await baselineCells.all()) await expect(cell).toBeVisible();
+      await expect(bu).toBeHidden();
+      await fit(page);
+      await page.reload();
+      await expect(baseline).toBeVisible();
+      await expect(bu).toBeHidden();
+      await page.getByRole('button', { name: 'Columns', exact: true }).click();
+      await choice.uncheck();
+      await expect(baseline).toBeHidden();
+      await page.getByRole('button', { name: 'Show all', exact: true }).click();
+      for (const header of await page.locator('#portfolio-table thead th').all()) await expect(header).toBeVisible();
+      for (const cell of await baselineCells.all()) await expect(cell).toBeVisible();
+      await fit(page);
+      await page.screenshot({ path: `${output}/columns-${theme}-${width}.png`, fullPage: true });
+      await page.reload();
+      await expect(baseline).toBeVisible();
+      await expect(bu).toBeVisible();
+    }
+  }
+  console.log('COLUMN_CHOICES 1024/1440 light/dark: default, explicit show/hide, Show all, footer and reload passed');
+});
