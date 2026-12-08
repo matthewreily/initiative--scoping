@@ -537,6 +537,7 @@ th .help-hint { font-weight: 600; }
 .initiative-list { table-layout: fixed; width: 100%; }
 .initiative-list tr > :first-child { width: 30%; min-width: 16rem; }
 .initiative-list th, .initiative-list td { overflow-wrap: anywhere; }
+.initiative-list th, .initiative-list th .sort-link { white-space: normal; }
 .initiative-list .badge { white-space: normal; }
 .initiative-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 #by-month table, #by-fiscal-period table, .portfolio-rollups table { table-layout: fixed; width: 100%; }
