@@ -10,7 +10,17 @@ namespace InitiativeScoping.Web.Areas.Admin.Controllers;
 
 public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerBase
 {
-    public async Task<IActionResult> Index(CancellationToken ct) => View(await db.Pods.Include(x => x.BusinessUnit).Include(x => x.Members).ThenInclude(m => m.Person).Include(x => x.Applications).OrderBy(x => x.Name).AsSplitQuery().ToListAsync(ct));
+    public async Task<IActionResult> Index(string? search, string? state, int page = 1, int? size = null, CancellationToken ct = default)
+    {
+        var filter = await CatalogListFilter.LoadAsync(db.Pods.Select(x => new CatalogName(x.Id, x.Name, x.IsActive)), search, state, page, size, ct);
+        var items = await db.Pods.AsNoTracking().Include(x => x.BusinessUnit).Include(x => x.Members).ThenInclude(m => m.Person).Include(x => x.Applications)
+            .Where(x => filter.Ids.Contains(x.Id)).AsSplitQuery().ToListAsync(ct);
+        var people = items.SelectMany(p => p.Members).Select(m => m.PersonId).Distinct().ToList();
+        var memberships = await db.PodMembers.AsNoTracking().Include(m => m.Person).Where(m => people.Contains(m.PersonId)).ToListAsync(ct);
+        var warnings = memberships.GroupBy(m => m.PersonId).Where(g => g.Sum(m => m.MembershipPercent) > 100)
+            .Select(g => $"{g.First().Person?.DisplayName}: {g.Sum(m => m.MembershipPercent):0.##}% total membership across pods (over 100%).").ToList();
+        return View(new CatalogIndexModel<Pod>(items.OrderBy(x => filter.Ids.IndexOf(x.Id)).ToList(), filter) { Warnings = warnings });
+    }
     public async Task<IActionResult> Create(CancellationToken ct) => View("Edit", await Populate(new PodEditModel(), ct));
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {

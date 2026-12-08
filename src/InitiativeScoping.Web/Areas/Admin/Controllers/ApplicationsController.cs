@@ -9,7 +9,12 @@ namespace InitiativeScoping.Web.Areas.Admin.Controllers;
 
 public class ApplicationsController(AppDbContext db, IAuditLog audit) : AdminControllerBase
 {
-    public async Task<IActionResult> Index(CancellationToken ct) => View(await db.Applications.OrderBy(x => x.Name).ToListAsync(ct));
+    public async Task<IActionResult> Index(string? search, string? state, int page = 1, int? size = null, CancellationToken ct = default)
+    {
+        var filter = await CatalogListFilter.LoadAsync(db.Applications.Select(x => new CatalogName(x.Id, x.Name, x.IsActive)), search, state, page, size, ct);
+        var items = await db.Applications.AsNoTracking().Where(x => filter.Ids.Contains(x.Id)).ToListAsync(ct);
+        return View(new CatalogIndexModel<SoftwareApplication>(items.OrderBy(x => filter.Ids.IndexOf(x.Id)).ToList(), filter));
+    }
     public async Task<IActionResult> Create(CancellationToken ct) => View("Edit", await Populate(new ApplicationEditModel(), ct));
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
