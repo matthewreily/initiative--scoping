@@ -517,4 +517,19 @@ th .help-hint { font-weight: 600; }
 
 /* Team-tab user picker */
 .user-picker { position: relative; }
+.ratecard-layout table { width: 100%; }
+.ratecard-layout td { overflow-wrap: anywhere; }
+.ratecard-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+#entries-table table { table-layout: fixed; width: 100%; }
+#entries-table th:first-child { width: 2rem; }
+#entries-table th:last-child { width: 32%; }
+#entries-table td { overflow-wrap: anywhere; }
+.mapping-form { display: grid; gap: .35rem; }
+.mapping-form .form-select, #bulk-remap .form-select { min-width: 0; max-width: 100%; }
+@media (max-width: 1399.98px) {
+  #entries-table tr > :is(:nth-child(2), :nth-child(3), :nth-child(8)) { display: none; }
+}
+@media (max-width: 767.98px) {
+  .ratecard-tools { grid-template-columns: 1fr; }
+}
 .user-picker-list { position: absolute; left: 0; right: 0; z-index: 1030; max-height: 14rem; background: var(--bs-body-bg); box-shadow: var(--bs-box-shadow-sm); }

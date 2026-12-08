@@ -5,7 +5,7 @@
 <p class="small text-muted">@Model.Total entr@(Model.Total == 1 ? "y" : "ies") &middot; page @Model.Page of @Model.PageCount</p>
 <div class="table-responsive" id="entries-table">
 <table class="table table-sm align-middle" data-sortable>
-    <thead><tr><th data-nosort><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select all entries on this page" /></th><th>Reference</th><th>Import</th><th>Project</th><th>Person</th><th>Date</th><th class="text-end">Hours</th><th class="text-end">Cost</th><th>Initiative</th><th style="min-width: 24rem" data-nosort></th></tr></thead>
+    <thead><tr><th data-nosort><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select all entries on this page" /></th><th>Reference</th><th>Import</th><th>Project</th><th>Person</th><th>Date</th><th class="text-end">Hours</th><th class="text-end">Cost</th><th>Initiative</th><th data-nosort>Mapping</th></tr></thead>
     <tbody>
     @foreach (var e in Model.Entries)
     {
@@ -29,7 +29,7 @@
                 else { <span class="text-danger">Unmapped</span> }
             </td>
             <td>
-                <form asp-action="Remap" asp-route-id="@e.Id" method="post" class="d-flex gap-1">
+                <form asp-action="Remap" asp-route-id="@e.Id" method="post" class="mapping-form">
                     <input type="hidden" name="returnUrl" value="@returnUrl" />
                     <select name="initiativeId" aria-label="Initiative" asp-items="Model.Initiatives" class="form-select form-select-sm"><option value="">@(e.InitiativeId is null ? "Initiative…" : "Keep initiative")</option></select>
                     <select name="personId" aria-label="Person" asp-items="Model.People" class="form-select form-select-sm"><option value="">@(e.PersonId is null ? "Person…" : "Keep person")</option></select>
