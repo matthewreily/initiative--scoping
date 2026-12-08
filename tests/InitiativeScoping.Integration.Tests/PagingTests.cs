@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using InitiativeScoping.Domain.Entities;
 using InitiativeScoping.Domain.Enums;
+using InitiativeScoping.Domain.Services;
 using InitiativeScoping.Infrastructure.Persistence;
 using InitiativeScoping.Web.Models;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -63,6 +64,31 @@ public class PagingTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         Assert.Equal(new[] { "Alpha", "Bravo", "Charlie" }, Names(bogus, tag));
         Assert.Contains("Showing 1–3 of 3", bogus);
         Assert.Contains("Total (3)", bogus);
+    }
+
+    [Theory]
+    [InlineData("actual", false)]
+    [InlineData("actual", true)]
+    [InlineData("varpct", false)]
+    [InlineData("varpct", true)]
+    public void Portfolio_actuals_sorts_put_missing_data_last_but_keep_recorded_zero(string sort, bool descending)
+    {
+        var initiatives = Enumerable.Range(1, 3).Select(id => new Initiative
+        {
+            Id = id, Name = $"I{id}", CreatedBy = "seed",
+            Baselines = [new ForecastBaseline { IsCurrent = true, Version = 1, TotalCost = 1000m, SnapshotBy = "seed" }]
+        }).ToList();
+        var adjustments = new List<ActualAdjustment>
+        {
+            new() { InitiativeId = 2, Cost = 0, Reason = "recorded zero", CreatedBy = "seed" },
+            new() { InitiativeId = 3, Cost = 500, Reason = "recorded", CreatedBy = "seed" }
+        };
+        var portfolio = PortfolioCalculator.Calculate(initiatives, [], [], adjustments, new Dictionary<int, string>(), null);
+        var sorted = PortfolioSort.Apply(portfolio.Rows, sort, descending);
+        Assert.Equal(descending ? new[] { 3, 2, 1 } : new[] { 2, 3, 1 }, sorted.Select(r => r.Initiative.Id));
+        Assert.Equal(3, PortfolioSort.Apply(portfolio.Rows, "invalid", descending).Count);
+        Assert.Empty(PortfolioSort.Apply([], sort, descending));
+        Assert.Single(PortfolioSort.Apply([portfolio.Rows[0]], sort, descending));
     }
 
     [Fact]
