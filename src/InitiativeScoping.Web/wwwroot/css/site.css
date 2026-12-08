@@ -517,6 +517,15 @@ th .help-hint { font-weight: 600; }
 
 /* Team-tab user picker */
 .user-picker { position: relative; }
+.audit-table { table-layout: fixed; width: 100%; }
+.audit-table :is(th, td) { overflow-wrap: anywhere; white-space: normal; }
+.audit-table th:nth-child(1) { width: 15%; }
+.audit-table th:nth-child(2) { width: 14%; }
+.audit-table th:nth-child(3) { width: 6%; }
+.audit-table th:nth-child(4) { width: 12%; }
+.audit-table th:nth-child(5) { width: 13%; }
+.audit-table th:nth-child(6) { width: 40%; }
+.audit-raw { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .actuals-comparison table { table-layout: fixed; width: 100%; }
 .actuals-comparison :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
 .nav-account { display: flex; align-items: center; gap: .75rem; flex-wrap: nowrap; margin-left: auto; }
