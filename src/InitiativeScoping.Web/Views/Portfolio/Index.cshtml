@@ -109,7 +109,7 @@ else
     </div>
 
     <div class="table-responsive">
-    <table data-columns class="table table-sm align-middle" id="portfolio-table">
+    <table data-columns class="table table-sm align-middle initiative-list" id="portfolio-table">
         <thead>
         <tr>
             <th class="@Model.SortClass("initiative")" aria-sort="@Model.AriaSort("initiative")"><a class="sort-link" href="@Model.SortUrl(Url, "initiative")">Initiative</a></th>
@@ -133,7 +133,7 @@ else
         {
             var i = r.Initiative;
             <tr class="@(r.ExceedsThreshold || r.OverBudget ? "table-danger" : "")">
-                <td><a asp-controller="Initiatives" asp-action="Details" asp-route-id="@i.Id">@i.Name</a></td>
+                <td><a class="initiative-name" title="@i.Name" asp-controller="Initiatives" asp-action="Details" asp-route-id="@i.Id">@i.Name</a></td>
                 <td class="d-none d-md-table-cell">@i.BusinessUnit?.Name</td>
                 <td class="d-none d-md-table-cell"><partial name="~/Views/Initiatives/_StatusBadge.cshtml" model="i.Status" /></td>
                 <td class="text-end d-none d-lg-table-cell" data-sort="@Inv(r.ForecastCost)">@r.ForecastCost.ToString("C0")<div class="small text-muted">@r.ForecastHours.ToString("N0") h</div></td>
@@ -221,7 +221,7 @@ else
         </div>
     </div>
 
-    <div class="row g-3">
+    <div class="row g-3 portfolio-rollups">
         <div class="col-md-6">
             <div class="card"><div class="card-header">By sponsor business unit</div>
                 <div class="table-responsive">

@@ -31,7 +31,7 @@
 </form>
 
 <div class="table-responsive">
-<table data-sortable data-columns data-paginate="25" class="table table-sm align-middle">
+<table data-sortable data-columns data-paginate="25" class="table table-sm align-middle initiative-list">
     <thead>
     <tr>
         <th>Name</th><th class="d-none d-md-table-cell">Business unit</th><th>Status</th><th class="d-none d-lg-table-cell">Sizing</th><th class="d-none d-md-table-cell">Start / end</th>
@@ -46,7 +46,7 @@
     {
         var i = item.Initiative;
         <tr>
-            <td><a asp-action="Details" asp-route-id="@i.Id">@i.Name</a></td>
+            <td><a class="initiative-name" title="@i.Name" asp-action="Details" asp-route-id="@i.Id">@i.Name</a></td>
             <td class="d-none d-md-table-cell">@i.BusinessUnit?.Name</td>
             <td><partial name="_StatusBadge" model="i.Status" /></td>
             <td class="d-none d-lg-table-cell">@(i.SizingMethod == SizingMethod.Direct ? "Direct" : $"{i.SizingMethod} {i.SizeKey}")</td>
