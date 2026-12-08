@@ -517,6 +517,14 @@ th .help-hint { font-weight: 600; }
 
 /* Team-tab user picker */
 .user-picker { position: relative; }
+.layout-editor { width: 100%; max-width: 64rem; }
+.layout-editor > .row > [class*="col-"] { flex: 1 1 18rem; max-width: 100%; }
+.layout-editor #lines { table-layout: fixed; width: 100%; }
+.layout-editor #lines th:nth-child(1) { width: 24%; }
+.layout-editor #lines th:nth-child(2) { width: 32%; }
+.layout-editor #lines th:nth-child(3) { width: 24%; }
+.layout-editor #lines th:nth-child(4) { width: 14% !important; }
+.layout-editor #lines th:nth-child(5) { width: 6%; }
 .initiative-list { table-layout: fixed; width: 100%; }
 .initiative-list tr > :first-child { width: 30%; min-width: 16rem; }
 .initiative-list th, .initiative-list td { overflow-wrap: anywhere; }
