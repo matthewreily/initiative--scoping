@@ -11,6 +11,33 @@ namespace InitiativeScoping.Integration.Tests;
 public class NoActualsPresentationTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Footer_shows_only_totals_with_eligible_contributors(bool recorded, bool baselined)
+    {
+        await using var f = new WebAppFactory();
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var initiative = new Initiative { Name = "Eligible totals", BusinessUnitId = await db.BusinessUnits.Select(b => b.Id).FirstAsync(), CreatedBy = "dev-user", Status = InitiativeStatus.Active };
+        db.Initiatives.Add(initiative);
+        await db.SaveChangesAsync();
+        if (baselined) db.ForecastBaselines.Add(new ForecastBaseline { InitiativeId = initiative.Id, IsCurrent = true, Version = 1, SnapshotBy = "dev-user", TotalCost = 1000 });
+        if (recorded) db.ActualAdjustments.Add(new ActualAdjustment { InitiativeId = initiative.Id, Cost = 0, Reason = "recorded zero", CreatedBy = "dev-user" });
+        await db.SaveChangesAsync();
+        var html = WebUtility.HtmlDecode(await f.CreateClient().GetStringAsync("/Portfolio"));
+        var footer = Regex.Match(html, "<tfoot[\\s\\S]*?</tfoot>").Value;
+        var totals = Regex.Matches(footer, "<td[^>]*>([\\s\\S]*?)</td>").Select(m => m.Groups[1].Value.Trim()).ToList();
+        Assert.Equal(recorded ? "$0" : "No actuals recorded", totals[6]);
+        Assert.Equal(recorded && baselined ? "-$1,000" : "—", totals[7]);
+        Assert.Equal(recorded && baselined ? "-100.0%" : "—", totals[8]);
+        Assert.Equal(recorded && baselined ? "$0" : "—", totals[9]);
+        Assert.Contains($"Comparisons and projections: {(recorded && baselined ? 1 : 0)} of 1 with a baseline and actuals", footer);
+        if (recorded && !baselined) Assert.Contains("No baselined initiatives with actuals", html);
+    }
+
+    [Theory]
     [InlineData("none", false)]
     [InlineData("import-zero", true)]
     [InlineData("adjustment-zero", true)]

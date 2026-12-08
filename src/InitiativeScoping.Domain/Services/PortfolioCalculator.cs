@@ -24,6 +24,7 @@ public sealed record PortfolioRow(
     public decimal VendorForecastCost => Forecast.Lines.Where(l => l.Allocation.IsVendor).Sum(l => l.Cost);
     public decimal NonLaborForecastCost => Forecast.NonLaborCost;
     public bool HasBaseline => Variance.Baseline is not null;
+    public bool CanCompareActuals => HasBaseline && Variance.HasActuals;
     public int? BaselineVersion => Variance.Baseline?.Version;
     public decimal BaselineHours => Variance.BaselineHours;
     public decimal BaselineCost => Variance.BaselineCost;
@@ -62,8 +63,10 @@ public sealed record PortfolioRow(
 public sealed record PortfolioGroup(string Label, int Count, decimal ForecastCost, decimal BaselineCost, decimal ActualCost, int OverThreshold)
 {
     public int WithActuals { get; init; }
+    public int ComparableActuals { get; init; }
+    public decimal ComparableActualCost { get; init; }
     public decimal ActualsBaselineCost { get; init; }
-    public decimal CostVariance => ActualCost - ActualsBaselineCost;
+    public decimal CostVariance => ComparableActualCost - ActualsBaselineCost;
     public decimal? CostVariancePct => ActualsBaselineCost == 0 ? null : Math.Round(CostVariance / ActualsBaselineCost * 100m, 1);
 }
 
@@ -90,11 +93,12 @@ public sealed record PortfolioResult(IReadOnlyList<PortfolioRow> Rows)
     public decimal BaselineHours => Rows.Sum(r => r.BaselineHours);
     public decimal BaselineCost => Rows.Sum(r => r.BaselineCost);
     public int WithActuals => Rows.Count(r => r.Variance.HasActuals);
-    public decimal ActualsBaselineCost => Rows.Where(r => r.Variance.HasActuals).Sum(r => r.BaselineCost);
+    public int ComparableActuals => Rows.Count(r => r.CanCompareActuals);
+    public decimal ActualsBaselineCost => Rows.Where(r => r.CanCompareActuals).Sum(r => r.BaselineCost);
     public decimal ActualHours => Rows.Where(r => r.Variance.HasActuals).Sum(r => r.ActualHours);
-    public decimal EacCost => Rows.Where(r => r.HasBaseline && r.Variance.HasActuals).Sum(r => r.EacCost);
+    public decimal EacCost => Rows.Where(r => r.CanCompareActuals).Sum(r => r.EacCost);
     public decimal ActualCost => Rows.Where(r => r.Variance.HasActuals).Sum(r => r.ActualCost);
-    public decimal CostVariance => ActualCost - ActualsBaselineCost;
+    public decimal CostVariance => Rows.Where(r => r.CanCompareActuals).Sum(r => r.CostVariance);
     public decimal? CostVariancePct => ActualsBaselineCost == 0 ? null : Math.Round(CostVariance / ActualsBaselineCost * 100m, 1);
     public int Baselined => Rows.Count(r => r.HasBaseline);
     public int OverThreshold => Rows.Count(r => r.ExceedsThreshold);
@@ -135,7 +139,9 @@ public sealed record PortfolioResult(IReadOnlyList<PortfolioRow> Rows)
             list.Count(r => r.ExceedsThreshold))
         {
             WithActuals = list.Count(r => r.Variance.HasActuals),
-            ActualsBaselineCost = list.Where(r => r.Variance.HasActuals).Sum(r => r.BaselineCost)
+            ComparableActuals = list.Count(r => r.CanCompareActuals),
+            ComparableActualCost = list.Where(r => r.CanCompareActuals).Sum(r => r.ActualCost),
+            ActualsBaselineCost = list.Where(r => r.CanCompareActuals).Sum(r => r.BaselineCost)
         };
     }
 }

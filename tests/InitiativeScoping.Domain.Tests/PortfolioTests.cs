@@ -77,7 +77,7 @@ public class PortfolioCalculatorTests
         Assert.Equal(20_000m, result.ForecastCost);
         Assert.Equal(20_000m, result.BaselineCost);
         Assert.Equal(13_600m, result.ActualCost);
-        Assert.Equal(-32.0m, result.CostVariancePct);
+        Assert.Equal(-32.5m, result.CostVariancePct);
         Assert.Equal(1, result.OverThreshold);
         Assert.Equal(1, result.Unpriced);
     }
@@ -142,6 +142,34 @@ public class PortfolioCalculatorTests
         Assert.Equal(0, result.CostVariance);
         Assert.Equal(0, result.EacCost);
         Assert.Null(result.CostVariancePct);
+    }
+
+    [Theory]
+    [InlineData(false, 1000)]
+    [InlineData(true, 1000)]
+    [InlineData(true, 0)]
+    public void Comparison_eligibility_requires_both_a_baseline_and_recorded_actuals(bool eligible, int baselineCost)
+    {
+        var baselined = Initiative(1, "BU", InitiativeStatus.Active, baselineCost: baselineCost);
+        var unbaselined = Initiative(2, "BU", InitiativeStatus.Active);
+        var missing = Initiative(3, "BU", InitiativeStatus.Active, baselineCost: 9999);
+        var adjustments = new List<ActualAdjustment> { new() { InitiativeId = 2, Cost = 500, Reason = "unbaselined", CreatedBy = "seed" } };
+        if (eligible) adjustments.Add(new ActualAdjustment { InitiativeId = 1, Cost = 0, Reason = "recorded zero", CreatedBy = "seed" });
+        var result = PortfolioCalculator.Calculate([baselined, unbaselined, missing], [Card()], [], adjustments, TypeNames, null);
+        Assert.Equal(eligible ? 2 : 1, result.WithActuals);
+        Assert.Equal(eligible ? 1 : 0, result.ComparableActuals);
+        Assert.Equal(500, result.ActualCost);
+        Assert.Equal(baselineCost + 9999, result.BaselineCost);
+        Assert.Equal(eligible ? -baselineCost : 0, result.CostVariance);
+        Assert.Equal(eligible ? result.Rows[0].EacCost : 0, result.EacCost);
+        Assert.Equal(eligible && baselineCost > 0 ? -100m : (decimal?)null, result.CostVariancePct);
+        foreach (var group in result.ByBusinessUnit.Concat(result.ByStatus))
+        {
+            Assert.Equal(result.WithActuals, group.WithActuals);
+            Assert.Equal(result.ComparableActuals, group.ComparableActuals);
+            Assert.Equal(result.CostVariance, group.CostVariance);
+            Assert.Equal(result.CostVariancePct, group.CostVariancePct);
+        }
     }
 
     [Fact]

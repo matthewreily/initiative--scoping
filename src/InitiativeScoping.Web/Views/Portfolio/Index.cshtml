@@ -8,6 +8,7 @@
     string Inv(decimal? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
     var recorded = p.WithActuals;
     var hasActuals = recorded > 0;
+    var hasComparisons = p.ComparableActuals > 0;
     string VarianceClass(decimal? pct, bool over, bool recorded = true) => !recorded ? "text-muted" : over ? "text-danger fw-semibold" : pct is null ? "text-muted" : pct > 0 ? "text-warning-emphasis" : "text-success";
 }
 
@@ -81,7 +82,7 @@
         }
     </div></div></div>
     <div class="col-6 col-md-4 col-xl-2"><div class="card h-100 @(p.OverThreshold > 0 ? "border-danger" : "")"><div class="card-body"><div class="text-muted small">Variance vs. baseline<help for="variance" /></div>
-        @if (hasActuals)
+        @if (hasComparisons)
         {
         <div class="fs-3 @VarianceClass(p.CostVariancePct, false)" title="@Signed(p.CostVariance, "C0")">@(p.CostVariance > 0 ? "+" : "")@Money.Compact(p.CostVariance)</div>
         <div class="small">@(p.CostVariancePct is null ? "n/a" : Signed(p.CostVariancePct.Value, "N1") + "%")
@@ -89,6 +90,7 @@
             @if (p.Unpriced > 0) { <span class="badge bg-warning text-dark ms-1">@p.Unpriced unpriced</span> }
         </div>
         }
+        else if (hasActuals) { <div class="fs-3 text-muted">—</div><p class="small text-muted mb-0">No baselined initiatives with actuals</p> }
         else { <p class="text-muted mb-0">No actuals recorded</p> }
         </div></div></div>
 </div>
@@ -197,16 +199,16 @@ else
         </tbody>
         <tfoot class="fw-semibold">
         <tr>
-            <td>Total (@p.Count)<div class="small fw-normal text-muted">Actuals and projections: @recorded of @p.Count initiatives with actuals</div></td>
+            <td>Total (@p.Count)<div class="small fw-normal text-muted">Actuals: @recorded of @p.Count initiatives with actuals<br />Comparisons and projections: @p.ComparableActuals of @p.Count with a baseline and actuals</div></td>
             <td class="d-none d-md-table-cell"></td>
             <td class="d-none d-md-table-cell"></td>
             <td class="text-end d-none d-lg-table-cell">@p.ForecastCost.ToString("C0")</td>
             <td class="text-end d-none d-xl-table-cell">@p.ContingencyCost.ToString("C0")</td>
             <td class="text-end">@p.BaselineCost.ToString("C0")</td>
             <td class="text-end">@(hasActuals ? p.ActualCost.ToString("C0") : "No actuals recorded")</td>
-            <td class="text-end @VarianceClass(p.CostVariancePct, false, hasActuals)">@(hasActuals ? Signed(p.CostVariance, "C0") : "—")</td>
-            <td class="text-end @VarianceClass(p.CostVariancePct, false, hasActuals)">@(!hasActuals || p.CostVariancePct is null ? "—" : Signed(p.CostVariancePct.Value, "N1") + "%")</td>
-            <td class="text-end">@(hasActuals ? p.EacCost.ToString("C0") : "—")</td>
+            <td class="text-end @VarianceClass(p.CostVariancePct, false, hasComparisons)">@(hasComparisons ? Signed(p.CostVariance, "C0") : "—")</td>
+            <td class="text-end @VarianceClass(p.CostVariancePct, false, hasComparisons)">@(!hasComparisons || p.CostVariancePct is null ? "—" : Signed(p.CostVariancePct.Value, "N1") + "%")</td>
+            <td class="text-end">@(hasComparisons ? p.EacCost.ToString("C0") : "—")</td>
             <td class="text-end">@(p.Budgeted > 0 ? p.ApprovedBudget.ToString("C0") : "—")</td>
             <td class="text-end @(p.BudgetRemaining < 0 ? "text-danger" : "")">@(p.Budgeted > 0 ? Signed(p.BudgetRemaining, "C0") : "—")</td>
             <td colspan="2"></td>
@@ -245,13 +247,13 @@ else
                     <tbody>
                         @foreach (var g in p.ByBusinessUnit)
                         {
-                            var groupHasActuals = g.WithActuals > 0;
+                            var groupHasActuals = g.ComparableActuals > 0;
                         <tr>
                             <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }<div class="small text-muted">@g.WithActuals of @g.Count initiatives with actuals</div></td>
                             <td class="text-end">@g.Count</td>
                             <td class="text-end">@g.ForecastCost.ToString("C0")</td>
                             <td class="text-end">@g.BaselineCost.ToString("C0")</td>
-                            <td class="text-end">@g.ActualCost.ToString("C0")</td>
+                            <td class="text-end">@(g.WithActuals > 0 ? g.ActualCost.ToString("C0") : "No actuals recorded")</td>
                             <td class="text-end @VarianceClass(g.CostVariancePct, false, groupHasActuals)">@(!groupHasActuals || g.CostVariancePct is null ? "—" : Signed(g.CostVariancePct.Value, "N1") + "%")</td>
                         </tr>
                     }
@@ -268,13 +270,13 @@ else
                     <tbody>
                         @foreach (var g in p.ByStatus)
                         {
-                            var groupHasActuals = g.WithActuals > 0;
+                            var groupHasActuals = g.ComparableActuals > 0;
                         <tr>
                             <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }<div class="small text-muted">@g.WithActuals of @g.Count initiatives with actuals</div></td>
                             <td class="text-end">@g.Count</td>
                             <td class="text-end">@g.ForecastCost.ToString("C0")</td>
                             <td class="text-end">@g.BaselineCost.ToString("C0")</td>
-                            <td class="text-end">@g.ActualCost.ToString("C0")</td>
+                            <td class="text-end">@(g.WithActuals > 0 ? g.ActualCost.ToString("C0") : "No actuals recorded")</td>
                             <td class="text-end @VarianceClass(g.CostVariancePct, false, groupHasActuals)">@(!groupHasActuals || g.CostVariancePct is null ? "—" : Signed(g.CostVariancePct.Value, "N1") + "%")</td>
                         </tr>
                     }
