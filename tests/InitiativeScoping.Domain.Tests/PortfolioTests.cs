@@ -123,8 +123,8 @@ public class PortfolioCalculatorTests
         Assert.Equal(entries.Sum(e => e.Hours), result.ActualHours);
         Assert.Equal(entries.Sum(e => e.CalculatedCost!.Value), result.ActualCost);
         Assert.Equal(covered.Sum(r => r.EacCost), result.EacCost);
-        Assert.Equal(result.ActualCost - comparisonBaseline, result.CostVariance);
-        Assert.Equal(comparisonBaseline == 0 ? (decimal?)null : Math.Round(result.CostVariance / comparisonBaseline * 100m, 1), result.CostVariancePct);
+        Assert.Equal(recorded == 0 ? (decimal?)null : result.ActualCost - comparisonBaseline, result.CostVariance);
+        Assert.Equal(comparisonBaseline == 0 ? (decimal?)null : Math.Round(result.CostVariance!.Value / comparisonBaseline * 100m, 1), result.CostVariancePct);
         foreach (var group in result.ByBusinessUnit.Concat(result.ByStatus))
         {
             Assert.Equal(6000, group.BaselineCost);
@@ -139,7 +139,7 @@ public class PortfolioCalculatorTests
     {
         var result = PortfolioCalculator.Calculate([], [], [], [], TypeNames, null);
         Assert.Equal(0, result.WithActuals);
-        Assert.Equal(0, result.CostVariance);
+        Assert.Null(result.CostVariance);
         Assert.Equal(0, result.EacCost);
         Assert.Null(result.CostVariancePct);
     }
@@ -160,7 +160,7 @@ public class PortfolioCalculatorTests
         Assert.Equal(eligible ? 1 : 0, result.ComparableActuals);
         Assert.Equal(500, result.ActualCost);
         Assert.Equal(baselineCost + 9999, result.BaselineCost);
-        Assert.Equal(eligible ? -baselineCost : 0, result.CostVariance);
+        Assert.Equal(eligible ? -baselineCost : (decimal?)null, result.CostVariance);
         Assert.Equal(eligible ? result.Rows[0].EacCost : 0, result.EacCost);
         Assert.Equal(eligible && baselineCost > 0 ? -100m : (decimal?)null, result.CostVariancePct);
         foreach (var group in result.ByBusinessUnit.Concat(result.ByStatus))
@@ -200,6 +200,30 @@ public class PortfolioCalculatorTests
         Assert.Equal(2_000m, implemented[changes.Headers.ToList().IndexOf("Actual cost impact")]);
         Assert.Equal(20m, implemented[changes.Headers.ToList().IndexOf("Actual hours impact")]);
         Assert.Equal(1, implemented[changes.Headers.ToList().IndexOf("Resulting baseline version")]);
+    }
+
+    [Theory]
+    [InlineData(false, false, 0)]
+    [InlineData(false, true, 1000)]
+    [InlineData(true, false, 0)]
+    [InlineData(true, true, 0)]
+    [InlineData(true, true, 1000)]
+    public void Group_exports_leave_unmeasured_variance_blank_but_preserve_measured_zero(bool recorded, bool baselined, int baselineCost)
+    {
+        var initiative = Initiative(1, "BU", InitiativeStatus.Active, baselineCost: baselined ? baselineCost : null);
+        var adjustments = recorded ? new List<ActualAdjustment> { new() { InitiativeId = 1, Cost = 0, Reason = "recorded zero", CreatedBy = "seed" } } : [];
+        var result = PortfolioCalculator.Calculate([initiative], [Card()], [], adjustments, TypeNames, null);
+        decimal? expected = recorded && baselined ? -baselineCost : null;
+        Assert.Equal(expected, result.CostVariance);
+        foreach (var group in result.ByBusinessUnit.Concat(result.ByStatus)) Assert.Equal(expected, group.CostVariance);
+        foreach (var table in PortfolioExport.Build(result).Where(t => t.Name is "By sponsor business unit" or "By status"))
+        {
+            var column = table.Headers.ToList().IndexOf("Cost variance");
+            Assert.Equal(expected, Assert.Single(table.Rows)[column]);
+            var csv = Encoding.UTF8.GetString(new CsvExportWriter().Write([table]));
+            var cells = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries)[1].TrimEnd('\r').Split(',');
+            Assert.Equal(expected?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", cells[column]);
+        }
     }
 }
 

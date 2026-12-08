@@ -82,9 +82,9 @@
         }
     </div></div></div>
     <div class="col-6 col-md-4 col-xl-2"><div class="card h-100 @(p.OverThreshold > 0 ? "border-danger" : "")"><div class="card-body"><div class="text-muted small">Variance vs. baseline<help for="variance" /></div>
-        @if (hasComparisons)
+        @if (p.CostVariance is { } variance)
         {
-        <div class="fs-3 @VarianceClass(p.CostVariancePct, false)" title="@Signed(p.CostVariance, "C0")">@(p.CostVariance > 0 ? "+" : "")@Money.Compact(p.CostVariance)</div>
+        <div class="fs-3 @VarianceClass(p.CostVariancePct, false)" title="@Signed(variance, "C0")">@(variance > 0 ? "+" : "")@Money.Compact(variance)</div>
         <div class="small">@(p.CostVariancePct is null ? "n/a" : Signed(p.CostVariancePct.Value, "N1") + "%")
             @if (p.OverThreshold > 0) { <span class="badge bg-danger ms-1">@p.OverThreshold over threshold</span> }
             @if (p.Unpriced > 0) { <span class="badge bg-warning text-dark ms-1">@p.Unpriced unpriced</span> }
@@ -206,7 +206,7 @@ else
             <td class="text-end d-none d-xl-table-cell">@p.ContingencyCost.ToString("C0")</td>
             <td class="text-end">@p.BaselineCost.ToString("C0")</td>
             <td class="text-end">@(hasActuals ? p.ActualCost.ToString("C0") : "No actuals recorded")</td>
-            <td class="text-end @VarianceClass(p.CostVariancePct, false, hasComparisons)">@(hasComparisons ? Signed(p.CostVariance, "C0") : "—")</td>
+            <td class="text-end @VarianceClass(p.CostVariancePct, false, hasComparisons)">@(p.CostVariance is { } totalVariance ? Signed(totalVariance, "C0") : "—")</td>
             <td class="text-end @VarianceClass(p.CostVariancePct, false, hasComparisons)">@(!hasComparisons || p.CostVariancePct is null ? "—" : Signed(p.CostVariancePct.Value, "N1") + "%")</td>
             <td class="text-end">@(hasComparisons ? p.EacCost.ToString("C0") : "—")</td>
             <td class="text-end">@(p.Budgeted > 0 ? p.ApprovedBudget.ToString("C0") : "—")</td>
