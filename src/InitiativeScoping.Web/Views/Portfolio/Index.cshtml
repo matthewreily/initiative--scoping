@@ -6,7 +6,10 @@
     string Pct(decimal value) => maxCost <= 0 ? "0" : Math.Round(value / maxCost * 100m, 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
     string Signed(decimal v, string fmt) => (v > 0 ? "+" : "") + v.ToString(fmt);
     string Inv(decimal? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
-    string VarianceClass(decimal? pct, bool over) => over ? "text-danger fw-semibold" : pct is null ? "text-muted" : pct > 0 ? "text-warning-emphasis" : "text-success";
+    var recorded = p.WithActuals;
+    var hasActuals = recorded > 0;
+    var hasComparisons = p.ComparableActuals > 0;
+    string VarianceClass(decimal? pct, bool over, bool recorded = true) => !recorded ? "text-muted" : over ? "text-danger fw-semibold" : pct is null ? "text-muted" : pct > 0 ? "text-warning-emphasis" : "text-success";
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -60,7 +63,11 @@
         }
     </div></div></div>
     <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body"><div class="text-muted small">Baseline cost<help for="baseline" /></div><div class="fs-3" title="@p.BaselineCost.ToString("C0")">@Money.Compact(p.BaselineCost)</div><div class="small text-muted">@p.BaselineHours.ToString("N0") h</div></div></div></div>
-    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body"><div class="text-muted small">Actual cost to date<help for="actual" /></div><div class="fs-3" title="@p.ActualCost.ToString("C0")">@Money.Compact(p.ActualCost)</div><div class="small text-muted">@p.ActualHours.ToString("N0") h</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body"><div class="text-muted small">Actual cost to date<help for="actual" /></div>
+        @if (hasActuals) { <div class="fs-3" title="@p.ActualCost.ToString("C0")">@Money.Compact(p.ActualCost)</div><div class="small text-muted">@p.ActualHours.ToString("N0") h</div> }
+        else { <p class="text-muted mb-0">No actuals recorded</p> }
+        <div class="small text-muted">@recorded of @p.Count initiatives with actuals</div>
+    </div></div></div>
     <div class="col-6 col-md-4 col-xl-2"><div class="card h-100 @(p.OverBudget > 0 ? "border-danger" : "")" id="portfolio-budget"><div class="card-body"><div class="text-muted small">Approved budget<help for="budget" /></div>
         @if (p.Budgeted == 0)
         {
@@ -75,11 +82,17 @@
         }
     </div></div></div>
     <div class="col-6 col-md-4 col-xl-2"><div class="card h-100 @(p.OverThreshold > 0 ? "border-danger" : "")"><div class="card-body"><div class="text-muted small">Variance vs. baseline<help for="variance" /></div>
-        <div class="fs-3 @VarianceClass(p.CostVariancePct, false)" title="@Signed(p.CostVariance, "C0")">@(p.CostVariance > 0 ? "+" : "")@Money.Compact(p.CostVariance)</div>
+        @if (p.CostVariance is { } variance)
+        {
+        <div class="fs-3 @VarianceClass(p.CostVariancePct, false)" title="@Signed(variance, "C0")">@(variance > 0 ? "+" : "")@Money.Compact(variance)</div>
         <div class="small">@(p.CostVariancePct is null ? "n/a" : Signed(p.CostVariancePct.Value, "N1") + "%")
             @if (p.OverThreshold > 0) { <span class="badge bg-danger ms-1">@p.OverThreshold over threshold</span> }
             @if (p.Unpriced > 0) { <span class="badge bg-warning text-dark ms-1">@p.Unpriced unpriced</span> }
-        </div></div></div></div>
+        </div>
+        }
+        else if (hasActuals) { <div class="fs-3 text-muted">—</div><p class="small text-muted mb-0">No baselined initiatives with actuals</p> }
+        else { <p class="text-muted mb-0">No actuals recorded</p> }
+        </div></div></div>
 </div>
 
 @if (p.Count == 0)
@@ -109,7 +122,7 @@ else
     </div>
 
     <div class="table-responsive">
-    <table data-columns class="table table-sm align-middle" id="portfolio-table">
+    <table data-columns class="table table-sm align-middle initiative-list" id="portfolio-table">
         <thead>
         <tr>
             <th class="@Model.SortClass("initiative")" aria-sort="@Model.AriaSort("initiative")"><a class="sort-link" href="@Model.SortUrl(Url, "initiative")">Initiative</a></th>
@@ -133,7 +146,7 @@ else
         {
             var i = r.Initiative;
             <tr class="@(r.ExceedsThreshold || r.OverBudget ? "table-danger" : "")">
-                <td><a asp-controller="Initiatives" asp-action="Details" asp-route-id="@i.Id">@i.Name</a></td>
+                <td><a class="initiative-name" title="@i.Name" asp-controller="Initiatives" asp-action="Details" asp-route-id="@i.Id">@i.Name</a></td>
                 <td class="d-none d-md-table-cell">@i.BusinessUnit?.Name</td>
                 <td class="d-none d-md-table-cell"><partial name="~/Views/Initiatives/_StatusBadge.cshtml" model="i.Status" /></td>
                 <td class="text-end d-none d-lg-table-cell" data-sort="@Inv(r.ForecastCost)">@r.ForecastCost.ToString("C0")<div class="small text-muted">@r.ForecastHours.ToString("N0") h</div></td>
@@ -145,11 +158,11 @@ else
                     @if (r.HasBaseline) { @r.BaselineCost.ToString("C0") <div class="small text-muted">v@(r.BaselineVersion) &middot; @r.BaselineHours.ToString("N0") h</div> }
                     else { <span class="text-muted">—</span> }
                 </td>
-                <td class="text-end" data-sort="@Inv(r.ActualCost)">@r.ActualCost.ToString("C0")<div class="small text-muted">@r.ActualHours.ToString("N0") h</div></td>
-                <td class="text-end @VarianceClass(r.CostVariancePct, r.ExceedsThreshold)" data-sort="@(r.HasBaseline ? Inv(r.CostVariance) : "")">@(r.HasBaseline ? Signed(r.CostVariance, "C0") : "—")</td>
-                <td class="text-end @VarianceClass(r.CostVariancePct, r.ExceedsThreshold)" data-sort="@Inv(r.CostVariancePct)">@(r.CostVariancePct is null ? "—" : Signed(r.CostVariancePct.Value, "N1") + "%")</td>
+                <td class="text-end" data-sort="@(r.Variance.HasActuals ? Inv(r.ActualCost) : "")">@if (r.Variance.HasActuals) { @r.ActualCost.ToString("C0")<div class="small text-muted">@r.ActualHours.ToString("N0") h</div> } else { <span class="small text-muted">No actuals recorded</span> }</td>
+                <td class="text-end @VarianceClass(r.CostVariancePct, r.ExceedsThreshold, r.Variance.HasActuals)" data-sort="@(r.HasBaseline && r.Variance.HasActuals ? Inv(r.CostVariance) : "")">@(r.HasBaseline && r.Variance.HasActuals ? Signed(r.CostVariance, "C0") : "—")</td>
+                <td class="text-end @VarianceClass(r.CostVariancePct, r.ExceedsThreshold, r.Variance.HasActuals)" data-sort="@(r.Variance.HasActuals ? Inv(r.CostVariancePct) : "")">@(!r.Variance.HasActuals || r.CostVariancePct is null ? "—" : Signed(r.CostVariancePct.Value, "N1") + "%")</td>
                 <td class="text-end" title="Actual + estimate to complete (schedule-based)" data-sort="@(r.HasBaseline ? Inv(r.EacCost) : "")">
-                    @if (r.HasBaseline) { @r.EacCost.ToString("C0") <div class="small @VarianceClass(r.Variance.EacCostVariancePct, r.Variance.EacExceedsThreshold)">@(r.Variance.EacCostVariancePct is null ? "" : Signed(r.Variance.EacCostVariancePct.Value, "N1") + "%")</div> }
+                    @if (r.HasBaseline && r.Variance.HasActuals) { @r.EacCost.ToString("C0") <div class="small @VarianceClass(r.Variance.EacCostVariancePct, r.Variance.EacExceedsThreshold)">@(r.Variance.EacCostVariancePct is null ? "" : Signed(r.Variance.EacCostVariancePct.Value, "N1") + "%")</div> }
                     else { <span class="text-muted">—</span> }
                 </td>
                 <td class="text-end" data-sort="@(r.ApprovedBudget is null ? "" : Inv(r.ApprovedBudget.Value))">
@@ -161,10 +174,14 @@ else
                     else { <span class="text-muted">—</span> }
                 </td>
                 <td data-sort="@Inv(r.BurnPct)">
+                    @if (r.Variance.HasActuals)
+                    {
                     <div class="progress" style="height: 8px" role="progressbar" aria-label="Burn" aria-valuenow="@r.BurnPct.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-valuemin="0" aria-valuemax="100" title="@r.BurnPct% of @(r.HasBaseline ? "baseline" : "forecast") spent">
                         <div class="progress-bar @(r.ExceedsThreshold ? "bg-danger" : r.BurnPct >= 90 ? "bg-warning" : "bg-success")" style="width: @Math.Min(r.BurnPct, 100).ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
                     </div>
                     <div class="small text-muted">@r.BurnPct.ToString("N0")%@(r.ExceedsThreshold ? " · over" : "")</div>
+                    }
+                    else { <span class="text-muted">—</span> }
                 </td>
                 <td>
                     @if (r.ExceedsThreshold) { <span class="badge bg-danger" title="Cost variance exceeds @r.Variance.ThresholdPct%">Over threshold</span> }
@@ -182,16 +199,16 @@ else
         </tbody>
         <tfoot class="fw-semibold">
         <tr>
-            <td>Total (@p.Count)</td>
+            <td>Total (@p.Count)<div class="small fw-normal text-muted">Actuals: @recorded of @p.Count initiatives with actuals<br />Comparisons and projections: @p.ComparableActuals of @p.Count with a baseline and actuals</div></td>
             <td class="d-none d-md-table-cell"></td>
             <td class="d-none d-md-table-cell"></td>
             <td class="text-end d-none d-lg-table-cell">@p.ForecastCost.ToString("C0")</td>
             <td class="text-end d-none d-xl-table-cell">@p.ContingencyCost.ToString("C0")</td>
             <td class="text-end">@p.BaselineCost.ToString("C0")</td>
-            <td class="text-end">@p.ActualCost.ToString("C0")</td>
-            <td class="text-end @VarianceClass(p.CostVariancePct, false)">@Signed(p.CostVariance, "C0")</td>
-            <td class="text-end @VarianceClass(p.CostVariancePct, false)">@(p.CostVariancePct is null ? "—" : Signed(p.CostVariancePct.Value, "N1") + "%")</td>
-            <td class="text-end">@p.EacCost.ToString("C0")</td>
+            <td class="text-end">@(hasActuals ? p.ActualCost.ToString("C0") : "No actuals recorded")</td>
+            <td class="text-end @VarianceClass(p.CostVariancePct, false, hasComparisons)">@(p.CostVariance is { } totalVariance ? Signed(totalVariance, "C0") : "—")</td>
+            <td class="text-end @VarianceClass(p.CostVariancePct, false, hasComparisons)">@(!hasComparisons || p.CostVariancePct is null ? "—" : Signed(p.CostVariancePct.Value, "N1") + "%")</td>
+            <td class="text-end">@(hasComparisons ? p.EacCost.ToString("C0") : "—")</td>
             <td class="text-end">@(p.Budgeted > 0 ? p.ApprovedBudget.ToString("C0") : "—")</td>
             <td class="text-end @(p.BudgetRemaining < 0 ? "text-danger" : "")">@(p.Budgeted > 0 ? Signed(p.BudgetRemaining, "C0") : "—")</td>
             <td colspan="2"></td>
@@ -221,22 +238,23 @@ else
         </div>
     </div>
 
-    <div class="row g-3">
+    <div class="row g-3 portfolio-rollups">
         <div class="col-md-6">
             <div class="card"><div class="card-header">By sponsor business unit</div>
                 <div class="table-responsive">
                 <table class="table table-sm mb-0">
                     <thead><tr><th>Business unit</th><th class="text-end">#</th><th class="text-end">Forecast</th><th class="text-end">Baseline</th><th class="text-end">Actual</th><th class="text-end">Var %</th></tr></thead>
                     <tbody>
-                    @foreach (var g in p.ByBusinessUnit)
-                    {
+                        @foreach (var g in p.ByBusinessUnit)
+                        {
+                            var groupHasActuals = g.ComparableActuals > 0;
                         <tr>
-                            <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }</td>
+                            <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }<div class="small text-muted">@g.WithActuals of @g.Count initiatives with actuals</div></td>
                             <td class="text-end">@g.Count</td>
                             <td class="text-end">@g.ForecastCost.ToString("C0")</td>
                             <td class="text-end">@g.BaselineCost.ToString("C0")</td>
-                            <td class="text-end">@g.ActualCost.ToString("C0")</td>
-                            <td class="text-end @VarianceClass(g.CostVariancePct, false)">@(g.CostVariancePct is null ? "—" : Signed(g.CostVariancePct.Value, "N1") + "%")</td>
+                            <td class="text-end">@(g.WithActuals > 0 ? g.ActualCost.ToString("C0") : "No actuals recorded")</td>
+                            <td class="text-end @VarianceClass(g.CostVariancePct, false, groupHasActuals)">@(!groupHasActuals || g.CostVariancePct is null ? "—" : Signed(g.CostVariancePct.Value, "N1") + "%")</td>
                         </tr>
                     }
                     </tbody>
@@ -250,15 +268,16 @@ else
                 <table class="table table-sm mb-0">
                     <thead><tr><th>Status</th><th class="text-end">#</th><th class="text-end">Forecast</th><th class="text-end">Baseline</th><th class="text-end">Actual</th><th class="text-end">Var %</th></tr></thead>
                     <tbody>
-                    @foreach (var g in p.ByStatus)
-                    {
+                        @foreach (var g in p.ByStatus)
+                        {
+                            var groupHasActuals = g.ComparableActuals > 0;
                         <tr>
-                            <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }</td>
+                            <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }<div class="small text-muted">@g.WithActuals of @g.Count initiatives with actuals</div></td>
                             <td class="text-end">@g.Count</td>
                             <td class="text-end">@g.ForecastCost.ToString("C0")</td>
                             <td class="text-end">@g.BaselineCost.ToString("C0")</td>
-                            <td class="text-end">@g.ActualCost.ToString("C0")</td>
-                            <td class="text-end @VarianceClass(g.CostVariancePct, false)">@(g.CostVariancePct is null ? "—" : Signed(g.CostVariancePct.Value, "N1") + "%")</td>
+                            <td class="text-end">@(g.WithActuals > 0 ? g.ActualCost.ToString("C0") : "No actuals recorded")</td>
+                            <td class="text-end @VarianceClass(g.CostVariancePct, false, groupHasActuals)">@(!groupHasActuals || g.CostVariancePct is null ? "—" : Signed(g.CostVariancePct.Value, "N1") + "%")</td>
                         </tr>
                     }
                     </tbody>

@@ -1,9 +1,10 @@
-@model List<SoftwareApplication>
+@model InitiativeScoping.Web.Areas.Admin.Models.CatalogIndexModel<SoftwareApplication>
 @{ ViewData["Title"] = "Applications"; }
 <h2 class="h4">Applications</h2>
 <p><a asp-action="Create" class="btn btn-primary">Create</a></p>
+<partial name="_CatalogFilters" model="Model.Filter" />
 <div class="row g-3">
-@foreach (var item in Model)
+@foreach (var item in Model.Items)
 {
     <div class="col-12 col-md-6 col-xl-4"><div class="card h-100"><div class="card-body">
         <h3 class="h5 text-break">@item.Name</h3>
@@ -13,3 +14,4 @@
     </div></div></div>
 }
 </div>
+<partial name="_Pager" model="Model.Filter.Pager(Url)" />

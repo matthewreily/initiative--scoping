@@ -19,8 +19,8 @@
         return n !== '' && /^-?\d+(\.\d+)?$/.test(n) ? parseFloat(n) : null;
     }
 
-    function compare(a, b) {
-        const na = numeric(a), nb = numeric(b);
+    function compare(a, b, asText = false) {
+        const na = asText ? null : numeric(a), nb = asText ? null : numeric(b);
         if (na !== null && nb !== null) return na - nb;
         if (a === '' && b !== '') return 1;
         if (b === '' && a !== '') return -1;
@@ -32,7 +32,8 @@
         if (!body) return;
         const rows = Array.from(body.rows).filter(r => !r.hasAttribute('data-nosort'));
         const fixed = Array.from(body.rows).filter(r => r.hasAttribute('data-nosort'));
-        rows.sort((r1, r2) => direction * compare(key(r1.cells[index]), key(r2.cells[index])));
+        const asText = table.tHead.rows[0].cells[index].dataset.sortType === 'text';
+        rows.sort((r1, r2) => direction * compare(key(r1.cells[index]), key(r2.cells[index]), asText));
         rows.concat(fixed).forEach(r => body.appendChild(r));
         table.querySelectorAll('thead th').forEach((th, i) => {
             th.removeAttribute('aria-sort');
@@ -233,17 +234,29 @@ document.addEventListener('keydown', e => {
         const headers = Array.from(head.rows[0].cells).filter(th => label(th) !== '' && !th.hasAttribute('data-nohide'));
         if (headers.length < 2) return;
         let hidden = [];
+        let shown = [];
         try { hidden = JSON.parse(localStorage.getItem(storageKey(table)) || '[]'); } catch { /* storage unavailable */ }
+        try { shown = JSON.parse(localStorage.getItem(storageKey(table) + ':shown') || '[]'); } catch { /* storage unavailable */ }
+        if (!Array.isArray(hidden)) hidden = [];
+        if (!Array.isArray(shown)) shown = [];
 
         const apply = () => {
-            Array.from(head.rows[0].cells).forEach((th, index) => {
-                const hide = hidden.includes(label(th));
-                th.classList.toggle('col-hidden', hide);
-                Array.from(table.tBodies).concat(table.tFoot ? [table.tFoot] : []).forEach(section => {
-                    Array.from(section.rows).forEach(row => { if (row.cells[index] && row.cells.length === head.rows[0].cells.length) row.cells[index].classList.toggle('col-hidden', hide); });
+            const labels = Array.from(head.rows[0].cells).map(label);
+            [head, ...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])].forEach(section => {
+                Array.from(section.rows).forEach(row => {
+                    let index = 0;
+                    Array.from(row.cells).forEach(cell => {
+                        const columns = labels.slice(index, index + cell.colSpan);
+                        const hide = columns.every(column => hidden.includes(column));
+                        cell.classList.toggle('col-hidden', hide);
+                        if (!hide && columns.some(column => shown.includes(column))) cell.style.setProperty('display', 'table-cell', 'important');
+                        else cell.style.removeProperty('display');
+                        index += cell.colSpan;
+                    });
                 });
             });
         };
+        apply();
 
         const menu = document.createElement('div');
         menu.className = 'dropdown d-inline-block column-picker';
@@ -257,10 +270,14 @@ document.addEventListener('keydown', e => {
             item.innerHTML = `<input class="form-check-input" type="checkbox" id="${id}"><label class="form-check-label small" for="${id}"></label>`;
             const box = item.querySelector('input');
             item.querySelector('label').textContent = label(th);
-            box.checked = !hidden.includes(label(th));
+            box.checked = getComputedStyle(th).display !== 'none';
             box.addEventListener('change', () => {
                 hidden = box.checked ? hidden.filter(h => h !== label(th)) : hidden.concat(label(th));
-                try { localStorage.setItem(storageKey(table), JSON.stringify(hidden)); } catch { /* storage unavailable */ }
+                shown = box.checked ? shown.filter(h => h !== label(th)).concat(label(th)) : shown.filter(h => h !== label(th));
+                try {
+                    localStorage.setItem(storageKey(table), JSON.stringify(hidden));
+                    localStorage.setItem(storageKey(table) + ':shown', JSON.stringify(shown));
+                } catch { /* storage unavailable */ }
                 apply();
             });
             list.appendChild(item);
@@ -271,7 +288,11 @@ document.addEventListener('keydown', e => {
         reset.textContent = 'Show all';
         reset.addEventListener('click', () => {
             hidden = [];
-            try { localStorage.removeItem(storageKey(table)); } catch { /* storage unavailable */ }
+            shown = headers.map(label);
+            try {
+                localStorage.removeItem(storageKey(table));
+                localStorage.setItem(storageKey(table) + ':shown', JSON.stringify(shown));
+            } catch { /* storage unavailable */ }
             list.querySelectorAll('input').forEach(i => { i.checked = true; });
             apply();
         });

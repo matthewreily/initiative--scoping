@@ -86,8 +86,12 @@
                                 <li><button type="button" class="dropdown-item" data-tour-start>Take the tour</button></li>
                             </ul>
                         </div>
+                    }
+                    <div class="nav-account">
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
                         <form asp-area="" asp-controller="Access" asp-action="EndSession" method="post" class="d-flex align-items-center gap-2">
-                            <span class="navbar-text small text-muted">@User.Identity.Name</span>
+                            <span class="navbar-text small text-muted" title="@User.Identity.Name">@User.Identity.Name</span>
                             <button type="submit" class="btn btn-link btn-sm p-0 text-body">Sign out</button>
                         </form>
                     }
@@ -100,6 +104,7 @@
                             <li><button type="button" class="dropdown-item" data-theme="dark">Dark</button></li>
                             <li><button type="button" class="dropdown-item" data-theme="auto">System</button></li>
                         </ul>
+                    </div>
                     </div>
                 </div>
             </div>

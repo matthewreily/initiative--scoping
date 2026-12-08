@@ -21,7 +21,7 @@
         return $"<div class=\"small {(d < 0 ? "text-success" : "text-danger")}\">{(d > 0 ? "+" : "")}{d} d</div>";
     }
 }
-<div class="@(Model.Printable ? "" : "table-responsive")">
+<div class="@(Model.Printable ? "" : "scenario-viewport")" tabindex="@(Model.Printable ? (int?)null : 0)" role="region" aria-label="Scenario comparison">
 <table class="table table-sm align-middle @(Model.Printable ? "" : "scenario-compare") @(cols.Count == 1 ? "scenario-compare-single" : "")">
     <thead>
         <tr>

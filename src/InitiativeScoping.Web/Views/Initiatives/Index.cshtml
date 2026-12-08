@@ -1,16 +1,18 @@
 @model InitiativeIndexModel
 @{
-    ViewData["Title"] = "Initiatives";
+    var mine = ViewData["Mine"] is true;
+    ViewData["Title"] = mine ? "My initiatives" : "Initiatives";
 }
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h3 mb-0">Initiatives</h1>
+    <h1 class="h3 mb-0">@ViewData["Title"]</h1>
     @if (Model.CanCreate)
     {
         <a class="btn btn-primary btn-sm" asp-action="Create" data-shortcut="n">New initiative</a>
     }
 </div>
 
-<form method="get" data-remember-filters class="row g-2 mb-3">
+<form method="get" data-remember-filters="@(!mine ? "" : null)" class="row g-2 mb-3">
+    @if (mine) { <input type="hidden" name="mine" value="true" /> }
     <div class="col-md-4">
         <input name="search" aria-label="Search by name" value="@Model.Search" class="form-control form-control-sm" placeholder="Search by name" />
     </div>
@@ -26,12 +28,12 @@
     </div>
     <div class="col-md-2">
         <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
-        <a asp-action="Index" class="btn btn-link btn-sm" data-filter-clear>Clear</a>
+        <a asp-action="Index" asp-route-mine="@(mine ? true : null)" class="btn btn-link btn-sm" data-filter-clear>Clear</a>
     </div>
 </form>
 
 <div class="table-responsive">
-<table data-sortable data-columns data-paginate="25" class="table table-sm align-middle">
+<table data-sortable data-columns data-paginate="25" class="table table-sm align-middle initiative-list">
     <thead>
     <tr>
         <th>Name</th><th class="d-none d-md-table-cell">Business unit</th><th>Status</th><th class="d-none d-lg-table-cell">Sizing</th><th class="d-none d-md-table-cell">Start / end</th>
@@ -46,7 +48,7 @@
     {
         var i = item.Initiative;
         <tr>
-            <td><a asp-action="Details" asp-route-id="@i.Id">@i.Name</a></td>
+            <td><a class="initiative-name" title="@i.Name" asp-action="Details" asp-route-id="@i.Id">@i.Name</a></td>
             <td class="d-none d-md-table-cell">@i.BusinessUnit?.Name</td>
             <td><partial name="_StatusBadge" model="i.Status" /></td>
             <td class="d-none d-lg-table-cell">@(i.SizingMethod == SizingMethod.Direct ? "Direct" : $"{i.SizingMethod} {i.SizeKey}")</td>

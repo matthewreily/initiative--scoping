@@ -77,7 +77,7 @@ public class PortfolioCalculatorTests
         Assert.Equal(20_000m, result.ForecastCost);
         Assert.Equal(20_000m, result.BaselineCost);
         Assert.Equal(13_600m, result.ActualCost);
-        Assert.Equal(-32.0m, result.CostVariancePct);
+        Assert.Equal(-32.5m, result.CostVariancePct);
         Assert.Equal(1, result.OverThreshold);
         Assert.Equal(1, result.Unpriced);
     }
@@ -103,6 +103,73 @@ public class PortfolioCalculatorTests
         Assert.Equal(["Active", "OnHold"], result.ByStatus.Select(g => g.Label));
         Assert.Equal(2, result.ByStatus[0].Count);
         Assert.Null(result.ByStatus[1].CostVariancePct);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Actuals_comparison_totals_cover_only_recorded_initiatives_including_recorded_zero(int recorded)
+    {
+        var initiatives = Enumerable.Range(1, 3).Select(id => Initiative(id, "BU", InitiativeStatus.Active, baselineCost: id * 1000m)).ToList();
+        var entries = Enumerable.Range(1, recorded).Select(id => Entry(id, id == 1 ? 0 : 5, id == 1 ? 0 : 500)).ToList();
+        var result = PortfolioCalculator.Calculate(initiatives, [Card()], entries, [], TypeNames, null);
+        var covered = result.Rows.Where(r => r.Variance.HasActuals).ToList();
+        var comparisonBaseline = covered.Sum(r => r.BaselineCost);
+        Assert.Equal(recorded, result.WithActuals);
+        Assert.Equal(6000, result.BaselineCost);
+        Assert.Equal(comparisonBaseline, result.ActualsBaselineCost);
+        Assert.Equal(entries.Sum(e => e.Hours), result.ActualHours);
+        Assert.Equal(entries.Sum(e => e.CalculatedCost!.Value), result.ActualCost);
+        Assert.Equal(covered.Sum(r => r.EacCost), result.EacCost);
+        Assert.Equal(recorded == 0 ? (decimal?)null : result.ActualCost - comparisonBaseline, result.CostVariance);
+        Assert.Equal(comparisonBaseline == 0 ? (decimal?)null : Math.Round(result.CostVariance!.Value / comparisonBaseline * 100m, 1), result.CostVariancePct);
+        foreach (var group in result.ByBusinessUnit.Concat(result.ByStatus))
+        {
+            Assert.Equal(6000, group.BaselineCost);
+            Assert.Equal(recorded, group.WithActuals);
+            Assert.Equal(result.CostVariance, group.CostVariance);
+            Assert.Equal(result.CostVariancePct, group.CostVariancePct);
+        }
+    }
+
+    [Fact]
+    public void Empty_portfolio_has_no_actuals_comparison()
+    {
+        var result = PortfolioCalculator.Calculate([], [], [], [], TypeNames, null);
+        Assert.Equal(0, result.WithActuals);
+        Assert.Null(result.CostVariance);
+        Assert.Equal(0, result.EacCost);
+        Assert.Null(result.CostVariancePct);
+    }
+
+    [Theory]
+    [InlineData(false, 1000)]
+    [InlineData(true, 1000)]
+    [InlineData(true, 0)]
+    public void Comparison_eligibility_requires_both_a_baseline_and_recorded_actuals(bool eligible, int baselineCost)
+    {
+        var baselined = Initiative(1, "BU", InitiativeStatus.Active, baselineCost: baselineCost);
+        var unbaselined = Initiative(2, "BU", InitiativeStatus.Active);
+        var missing = Initiative(3, "BU", InitiativeStatus.Active, baselineCost: 9999);
+        var adjustments = new List<ActualAdjustment> { new() { InitiativeId = 2, Cost = 500, Reason = "unbaselined", CreatedBy = "seed" } };
+        if (eligible) adjustments.Add(new ActualAdjustment { InitiativeId = 1, Cost = 0, Reason = "recorded zero", CreatedBy = "seed" });
+        var result = PortfolioCalculator.Calculate([baselined, unbaselined, missing], [Card()], [], adjustments, TypeNames, null);
+        Assert.Equal(eligible ? 2 : 1, result.WithActuals);
+        Assert.Equal(eligible ? 1 : 0, result.ComparableActuals);
+        Assert.Equal(500, result.ActualCost);
+        Assert.Equal(baselineCost + 9999, result.BaselineCost);
+        Assert.Equal(eligible ? -baselineCost : (decimal?)null, result.CostVariance);
+        Assert.Equal(eligible ? result.Rows[0].EacCost : 0, result.EacCost);
+        Assert.Equal(eligible && baselineCost > 0 ? -100m : (decimal?)null, result.CostVariancePct);
+        foreach (var group in result.ByBusinessUnit.Concat(result.ByStatus))
+        {
+            Assert.Equal(result.WithActuals, group.WithActuals);
+            Assert.Equal(result.ComparableActuals, group.ComparableActuals);
+            Assert.Equal(result.CostVariance, group.CostVariance);
+            Assert.Equal(result.CostVariancePct, group.CostVariancePct);
+        }
     }
 
     [Fact]
@@ -133,6 +200,30 @@ public class PortfolioCalculatorTests
         Assert.Equal(2_000m, implemented[changes.Headers.ToList().IndexOf("Actual cost impact")]);
         Assert.Equal(20m, implemented[changes.Headers.ToList().IndexOf("Actual hours impact")]);
         Assert.Equal(1, implemented[changes.Headers.ToList().IndexOf("Resulting baseline version")]);
+    }
+
+    [Theory]
+    [InlineData(false, false, 0)]
+    [InlineData(false, true, 1000)]
+    [InlineData(true, false, 0)]
+    [InlineData(true, true, 0)]
+    [InlineData(true, true, 1000)]
+    public void Group_exports_leave_unmeasured_variance_blank_but_preserve_measured_zero(bool recorded, bool baselined, int baselineCost)
+    {
+        var initiative = Initiative(1, "BU", InitiativeStatus.Active, baselineCost: baselined ? baselineCost : null);
+        var adjustments = recorded ? new List<ActualAdjustment> { new() { InitiativeId = 1, Cost = 0, Reason = "recorded zero", CreatedBy = "seed" } } : [];
+        var result = PortfolioCalculator.Calculate([initiative], [Card()], [], adjustments, TypeNames, null);
+        decimal? expected = recorded && baselined ? -baselineCost : null;
+        Assert.Equal(expected, result.CostVariance);
+        foreach (var group in result.ByBusinessUnit.Concat(result.ByStatus)) Assert.Equal(expected, group.CostVariance);
+        foreach (var table in PortfolioExport.Build(result).Where(t => t.Name is "By sponsor business unit" or "By status"))
+        {
+            var column = table.Headers.ToList().IndexOf("Cost variance");
+            Assert.Equal(expected, Assert.Single(table.Rows)[column]);
+            var csv = Encoding.UTF8.GetString(new CsvExportWriter().Write([table]));
+            var cells = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries)[1].TrimEnd('\r').Split(',');
+            Assert.Equal(expected?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", cells[column]);
+        }
     }
 }
 

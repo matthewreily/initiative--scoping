@@ -49,7 +49,7 @@ else
     }
 </p>
 }
-<form asp-action="@(staffing ? "ReassignPeople" : create ? "AddAllocation" : "EditAllocation")" asp-route-id="@(create ? Model.InitiativeId : Model.Id)" method="post" class="@(panel ? null : "col-lg-8")">
+<form asp-action="@(staffing ? "ReassignPeople" : create ? "AddAllocation" : "EditAllocation")" asp-route-id="@(create ? Model.InitiativeId : Model.Id)" method="post" class="layout-editor">
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
     <h3 class="h6 text-muted text-uppercase small mt-2">What</h3>
     <div class="row g-3 mb-3">

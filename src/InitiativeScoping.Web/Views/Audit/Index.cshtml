@@ -32,13 +32,13 @@
     </div>
 </form>
 <div class="table-responsive">
-<table data-columns class="table table-sm align-middle">
+<table data-columns class="table table-sm align-middle audit-table">
     <thead><tr><th>When (UTC)</th><th>Entity</th><th>Id</th><th>Action</th><th>User</th><th>Details</th></tr></thead>
     <tbody>
     @foreach (var e in Model.Events)
     {
         <tr>
-            <td class="text-nowrap small">@e.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
+            <td class="small">@e.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
             <td>@e.Entity</td>
             <td>
                 @if (e.Entity == nameof(Initiative) && int.TryParse(e.EntityId, out var initiativeId))
@@ -52,7 +52,24 @@
             </td>
             <td>@e.Action</td>
             <td class="small" title="@e.UserId">@Users.Display(e.UserId)</td>
-            <td><code class="small text-break">@e.DiffJson</code></td>
+            <td>
+                @{ var details = InitiativeScoping.Web.Services.AuditDetails.Parse(e.DiffJson); }
+                @if (details.Message is not null) { <p class="small text-muted mb-1">@details.Message</p> }
+                <dl class="small mb-1">
+                    @foreach (var field in details.Fields)
+                    {
+                        <dt>@field.Field</dt>
+                        <dd class="mb-2">
+                            @if (field.Before is not null) { <div><span class="text-muted">Before:</span> @field.Before</div><div><span class="text-muted">After:</span> @field.After</div> }
+                            else { @field.After }
+                        </dd>
+                    }
+                </dl>
+                @if (!string.IsNullOrWhiteSpace(e.DiffJson))
+                {
+                    <details><summary class="small">Raw</summary><code class="small audit-raw">@e.DiffJson</code></details>
+                }
+            </td>
         </tr>
     }
     @if (Model.Events.Count == 0)

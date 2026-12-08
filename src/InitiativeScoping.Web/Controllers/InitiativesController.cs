@@ -24,10 +24,12 @@ public partial class InitiativesController(AppDbContext db, ICurrentUser current
 
     // ----- List / create / edit -----
 
-    public async Task<IActionResult> Index(InitiativeStatus? status, int? businessUnitId, string? search, CancellationToken ct)
+    public async Task<IActionResult> Index(InitiativeStatus? status, int? businessUnitId, string? search, CancellationToken ct, bool mine = false)
     {
         var query = db.Initiatives.Where(i => i.ScenarioOfId == null)
             .Include(i => i.BusinessUnit).Include(i => i.Phases).Include(i => i.Allocations).Include(i => i.NonLaborCosts).AsSplitQuery().AsQueryable();
+        if (mine) query = query.Where(i => i.CreatedBy == currentUser.UserId || i.Members.Any(m => m.UserId == currentUser.UserId));
+        ViewData["Mine"] = mine;
         if (status is not null)
         {
             query = query.Where(i => i.Status == status);
