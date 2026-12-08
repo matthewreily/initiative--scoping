@@ -6,7 +6,7 @@
     string Pct(decimal value) => maxCost <= 0 ? "0" : Math.Round(value / maxCost * 100m, 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
     string Signed(decimal v, string fmt) => (v > 0 ? "+" : "") + v.ToString(fmt);
     string Inv(decimal? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
-    var recorded = p.Rows.Count(r => r.Variance.HasActuals);
+    var recorded = p.WithActuals;
     var hasActuals = recorded > 0;
     string VarianceClass(decimal? pct, bool over, bool recorded = true) => !recorded ? "text-muted" : over ? "text-danger fw-semibold" : pct is null ? "text-muted" : pct > 0 ? "text-warning-emphasis" : "text-success";
 }
@@ -197,13 +197,13 @@ else
         </tbody>
         <tfoot class="fw-semibold">
         <tr>
-            <td>Total (@p.Count)</td>
+            <td>Total (@p.Count)<div class="small fw-normal text-muted">Actuals and projections: @recorded of @p.Count initiatives with actuals</div></td>
             <td class="d-none d-md-table-cell"></td>
             <td class="d-none d-md-table-cell"></td>
             <td class="text-end d-none d-lg-table-cell">@p.ForecastCost.ToString("C0")</td>
             <td class="text-end d-none d-xl-table-cell">@p.ContingencyCost.ToString("C0")</td>
             <td class="text-end">@p.BaselineCost.ToString("C0")</td>
-            <td class="text-end">@p.ActualCost.ToString("C0")</td>
+            <td class="text-end">@(hasActuals ? p.ActualCost.ToString("C0") : "No actuals recorded")</td>
             <td class="text-end @VarianceClass(p.CostVariancePct, false, hasActuals)">@(hasActuals ? Signed(p.CostVariance, "C0") : "—")</td>
             <td class="text-end @VarianceClass(p.CostVariancePct, false, hasActuals)">@(!hasActuals || p.CostVariancePct is null ? "—" : Signed(p.CostVariancePct.Value, "N1") + "%")</td>
             <td class="text-end">@(hasActuals ? p.EacCost.ToString("C0") : "—")</td>
@@ -245,9 +245,9 @@ else
                     <tbody>
                         @foreach (var g in p.ByBusinessUnit)
                         {
-                            var groupHasActuals = p.Rows.Any(r => (r.Initiative.BusinessUnit?.Name ?? "?") == g.Label && r.Variance.HasActuals);
+                            var groupHasActuals = g.WithActuals > 0;
                         <tr>
-                            <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }</td>
+                            <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }<div class="small text-muted">@g.WithActuals of @g.Count initiatives with actuals</div></td>
                             <td class="text-end">@g.Count</td>
                             <td class="text-end">@g.ForecastCost.ToString("C0")</td>
                             <td class="text-end">@g.BaselineCost.ToString("C0")</td>
@@ -268,9 +268,9 @@ else
                     <tbody>
                         @foreach (var g in p.ByStatus)
                         {
-                            var groupHasActuals = p.Rows.Any(r => r.Initiative.Status.ToString() == g.Label && r.Variance.HasActuals);
+                            var groupHasActuals = g.WithActuals > 0;
                         <tr>
-                            <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }</td>
+                            <td>@g.Label @if (g.OverThreshold > 0) { <span class="badge bg-danger ms-1">@g.OverThreshold</span> }<div class="small text-muted">@g.WithActuals of @g.Count initiatives with actuals</div></td>
                             <td class="text-end">@g.Count</td>
                             <td class="text-end">@g.ForecastCost.ToString("C0")</td>
                             <td class="text-end">@g.BaselineCost.ToString("C0")</td>

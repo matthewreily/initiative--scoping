@@ -61,8 +61,10 @@ public sealed record PortfolioRow(
 
 public sealed record PortfolioGroup(string Label, int Count, decimal ForecastCost, decimal BaselineCost, decimal ActualCost, int OverThreshold)
 {
-    public decimal CostVariance => ActualCost - BaselineCost;
-    public decimal? CostVariancePct => BaselineCost == 0 ? null : Math.Round(CostVariance / BaselineCost * 100m, 1);
+    public int WithActuals { get; init; }
+    public decimal ActualsBaselineCost { get; init; }
+    public decimal CostVariance => ActualCost - ActualsBaselineCost;
+    public decimal? CostVariancePct => ActualsBaselineCost == 0 ? null : Math.Round(CostVariance / ActualsBaselineCost * 100m, 1);
 }
 
 /// <summary>Labor forecast split by who supplies the resources; an initiative contributes to every group it draws from.</summary>
@@ -87,11 +89,13 @@ public sealed record PortfolioResult(IReadOnlyList<PortfolioRow> Rows)
     public decimal NonLaborForecastCost => Rows.Sum(r => r.NonLaborForecastCost);
     public decimal BaselineHours => Rows.Sum(r => r.BaselineHours);
     public decimal BaselineCost => Rows.Sum(r => r.BaselineCost);
-    public decimal ActualHours => Rows.Sum(r => r.ActualHours);
-    public decimal EacCost => Rows.Where(r => r.HasBaseline).Sum(r => r.EacCost);
-    public decimal ActualCost => Rows.Sum(r => r.ActualCost);
-    public decimal CostVariance => ActualCost - BaselineCost;
-    public decimal? CostVariancePct => BaselineCost == 0 ? null : Math.Round(CostVariance / BaselineCost * 100m, 1);
+    public int WithActuals => Rows.Count(r => r.Variance.HasActuals);
+    public decimal ActualsBaselineCost => Rows.Where(r => r.Variance.HasActuals).Sum(r => r.BaselineCost);
+    public decimal ActualHours => Rows.Where(r => r.Variance.HasActuals).Sum(r => r.ActualHours);
+    public decimal EacCost => Rows.Where(r => r.HasBaseline && r.Variance.HasActuals).Sum(r => r.EacCost);
+    public decimal ActualCost => Rows.Where(r => r.Variance.HasActuals).Sum(r => r.ActualCost);
+    public decimal CostVariance => ActualCost - ActualsBaselineCost;
+    public decimal? CostVariancePct => ActualsBaselineCost == 0 ? null : Math.Round(CostVariance / ActualsBaselineCost * 100m, 1);
     public int Baselined => Rows.Count(r => r.HasBaseline);
     public int OverThreshold => Rows.Count(r => r.ExceedsThreshold);
     public int Unpriced => Rows.Count(r => r.HasUnpricedForecast || r.HasUnpricedActuals);
@@ -127,8 +131,12 @@ public sealed record PortfolioResult(IReadOnlyList<PortfolioRow> Rows)
     {
         var list = rows.ToList();
         return new PortfolioGroup(label, list.Count,
-            list.Sum(r => r.ForecastCost), list.Sum(r => r.BaselineCost), list.Sum(r => r.ActualCost),
-            list.Count(r => r.ExceedsThreshold));
+            list.Sum(r => r.ForecastCost), list.Sum(r => r.BaselineCost), list.Where(r => r.Variance.HasActuals).Sum(r => r.ActualCost),
+            list.Count(r => r.ExceedsThreshold))
+        {
+            WithActuals = list.Count(r => r.Variance.HasActuals),
+            ActualsBaselineCost = list.Where(r => r.Variance.HasActuals).Sum(r => r.BaselineCost)
+        };
     }
 }
 

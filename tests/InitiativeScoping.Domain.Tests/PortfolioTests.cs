@@ -105,6 +105,45 @@ public class PortfolioCalculatorTests
         Assert.Null(result.ByStatus[1].CostVariancePct);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Actuals_comparison_totals_cover_only_recorded_initiatives_including_recorded_zero(int recorded)
+    {
+        var initiatives = Enumerable.Range(1, 3).Select(id => Initiative(id, "BU", InitiativeStatus.Active, baselineCost: id * 1000m)).ToList();
+        var entries = Enumerable.Range(1, recorded).Select(id => Entry(id, id == 1 ? 0 : 5, id == 1 ? 0 : 500)).ToList();
+        var result = PortfolioCalculator.Calculate(initiatives, [Card()], entries, [], TypeNames, null);
+        var covered = result.Rows.Where(r => r.Variance.HasActuals).ToList();
+        var comparisonBaseline = covered.Sum(r => r.BaselineCost);
+        Assert.Equal(recorded, result.WithActuals);
+        Assert.Equal(6000, result.BaselineCost);
+        Assert.Equal(comparisonBaseline, result.ActualsBaselineCost);
+        Assert.Equal(entries.Sum(e => e.Hours), result.ActualHours);
+        Assert.Equal(entries.Sum(e => e.CalculatedCost!.Value), result.ActualCost);
+        Assert.Equal(covered.Sum(r => r.EacCost), result.EacCost);
+        Assert.Equal(result.ActualCost - comparisonBaseline, result.CostVariance);
+        Assert.Equal(comparisonBaseline == 0 ? (decimal?)null : Math.Round(result.CostVariance / comparisonBaseline * 100m, 1), result.CostVariancePct);
+        foreach (var group in result.ByBusinessUnit.Concat(result.ByStatus))
+        {
+            Assert.Equal(6000, group.BaselineCost);
+            Assert.Equal(recorded, group.WithActuals);
+            Assert.Equal(result.CostVariance, group.CostVariance);
+            Assert.Equal(result.CostVariancePct, group.CostVariancePct);
+        }
+    }
+
+    [Fact]
+    public void Empty_portfolio_has_no_actuals_comparison()
+    {
+        var result = PortfolioCalculator.Calculate([], [], [], [], TypeNames, null);
+        Assert.Equal(0, result.WithActuals);
+        Assert.Equal(0, result.CostVariance);
+        Assert.Equal(0, result.EacCost);
+        Assert.Null(result.CostVariancePct);
+    }
+
     [Fact]
     public void Portfolio_export_has_one_row_per_initiative_and_group_tables()
     {
