@@ -1,9 +1,10 @@
 @model InitiativeIndexModel
 @{
-    ViewData["Title"] = "Initiatives";
+    var mine = ViewData["Mine"] is true;
+    ViewData["Title"] = mine ? "My initiatives" : "Initiatives";
 }
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h3 mb-0">Initiatives</h1>
+    <h1 class="h3 mb-0">@ViewData["Title"]</h1>
     @if (Model.CanCreate)
     {
         <a class="btn btn-primary btn-sm" asp-action="Create" data-shortcut="n">New initiative</a>
@@ -11,6 +12,7 @@
 </div>
 
 <form method="get" data-remember-filters class="row g-2 mb-3">
+    @if (mine) { <input type="hidden" name="mine" value="true" /> }
     <div class="col-md-4">
         <input name="search" aria-label="Search by name" value="@Model.Search" class="form-control form-control-sm" placeholder="Search by name" />
     </div>
@@ -26,7 +28,7 @@
     </div>
     <div class="col-md-2">
         <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
-        <a asp-action="Index" class="btn btn-link btn-sm" data-filter-clear>Clear</a>
+        <a asp-action="Index" asp-route-mine="@(mine ? true : null)" class="btn btn-link btn-sm" data-filter-clear>Clear</a>
     </div>
 </form>
 

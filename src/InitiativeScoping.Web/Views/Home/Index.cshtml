@@ -7,12 +7,43 @@
 <h1 class="mb-1" data-tour="welcome:1" data-tour-title="Welcome" data-tour-text="Scopewell turns a plan (phases, allocations, rate cards) into a priced forecast, freezes it as a baseline at activation, then tracks actuals, variance and budget against it. A quick tour of the main areas follows.">Scopewell <small class="text-muted fs-6 fw-normal">Initiative scoping &amp; cost tracking</small></h1>
 <p class="text-muted">Signed in as @Model.UserDisplayName</p>
 
+@if (!Model.IsAdmin)
+{
+    <section class="mt-4" aria-labelledby="my-initiatives-title">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h4 mb-0" id="my-initiatives-title">My initiatives</h2>
+            @if (Model.CanCreate) { <a class="btn btn-primary" asp-controller="Initiatives" asp-action="Create">Create initiative</a> }
+        </div>
+        @if (Model.MyInitiatives.Count == 0)
+        {
+            <div class="empty-state"><h3 class="h5">No initiatives yet</h3><p class="mb-0">Create an initiative to start planning, or ask an initiative owner to add you to their team.</p></div>
+        }
+        else
+        {
+            <div class="row g-3">
+                @foreach (var item in Model.MyInitiatives)
+                {
+                    <div class="col-12 col-lg-6"><article class="card h-100 text-break"><div class="card-body">
+                        <h3 class="h5">@item.Name</h3>
+                        <p><partial name="~/Views/Initiatives/_StatusBadge.cshtml" model="item.Status" /> <span class="ms-2">@item.Role</span></p>
+                        <p class="small text-muted">Updated @item.UpdatedAt.ToString("yyyy-MM-dd HH:mm") UTC</p>
+                        <a asp-controller="Initiatives" asp-action="Details" asp-route-id="@item.Id">@item.NextAction<span class="visually-hidden">: @item.Name</span></a>
+                    </div></article></div>
+                }
+            </div>
+        }
+        <a class="d-inline-block mt-3" asp-controller="Initiatives" asp-action="Index" asp-route-mine="true">View all my initiatives</a>
+    </section>
+}
+else
+{
 <div class="row g-3 mt-2">
     <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Business Units</div><div class="fs-2">@Model.BusinessUnitCount</div></div></div></div>
     <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Resource Types</div><div class="fs-2">@Model.ResourceTypeCount</div></div></div></div>
     <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Published Rate Cards</div><div class="fs-2">@Model.PublishedRateCardCount</div></div></div></div>
     <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Initiatives</div><div class="fs-2"><a asp-controller="Initiatives" asp-action="Index" class="text-decoration-none">@Model.InitiativeCount</a></div></div></div></div>
 </div>
+}
 
 @if (Model.ShowSetupChecklist)
 {
