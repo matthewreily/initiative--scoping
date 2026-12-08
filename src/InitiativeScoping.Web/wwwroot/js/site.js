@@ -19,8 +19,8 @@
         return n !== '' && /^-?\d+(\.\d+)?$/.test(n) ? parseFloat(n) : null;
     }
 
-    function compare(a, b) {
-        const na = numeric(a), nb = numeric(b);
+    function compare(a, b, asText = false) {
+        const na = asText ? null : numeric(a), nb = asText ? null : numeric(b);
         if (na !== null && nb !== null) return na - nb;
         if (a === '' && b !== '') return 1;
         if (b === '' && a !== '') return -1;
@@ -32,7 +32,8 @@
         if (!body) return;
         const rows = Array.from(body.rows).filter(r => !r.hasAttribute('data-nosort'));
         const fixed = Array.from(body.rows).filter(r => r.hasAttribute('data-nosort'));
-        rows.sort((r1, r2) => direction * compare(key(r1.cells[index]), key(r2.cells[index])));
+        const asText = table.tHead.rows[0].cells[index].dataset.sortType === 'text';
+        rows.sort((r1, r2) => direction * compare(key(r1.cells[index]), key(r2.cells[index]), asText));
         rows.concat(fixed).forEach(r => body.appendChild(r));
         table.querySelectorAll('thead th').forEach((th, i) => {
             th.removeAttribute('aria-sort');

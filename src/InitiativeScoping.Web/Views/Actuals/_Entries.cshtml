@@ -5,7 +5,7 @@
 <p class="small text-muted">@Model.Total entr@(Model.Total == 1 ? "y" : "ies") &middot; page @Model.Page of @Model.PageCount</p>
 <div class="table-responsive" id="entries-table">
 <table class="table table-sm align-middle" data-sortable>
-    <thead><tr><th data-nosort><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select all entries on this page" /></th><th>Reference</th><th>Import</th><th>Project</th><th>Person</th><th>Date</th><th class="text-end">Hours</th><th class="text-end">Cost</th><th>Initiative</th><th data-nosort>Mapping</th></tr></thead>
+    <thead><tr><th data-nosort><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select all entries on this page" /></th><th>Reference</th><th>Import</th><th data-sort-type="text">Project</th><th>Person</th><th>Date</th><th class="text-end">Hours</th><th class="text-end">Cost</th><th>Initiative</th><th data-nosort>Mapping</th></tr></thead>
     <tbody>
     @foreach (var e in Model.Entries)
     {
