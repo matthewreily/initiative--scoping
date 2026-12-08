@@ -12,7 +12,7 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
 {
     public async Task<IActionResult> Index(string? search, string? state, int page = 1, int? size = null, CancellationToken ct = default)
     {
-        var filter = await CatalogListFilter.LoadAsync(db.Pods.Select(x => new CatalogName(x.Id, x.Name, x.IsActive)), search, state, page, size, ct);
+        var filter = await CatalogListFilter.LoadAsync(db.Pods.Select(x => new CatalogName { Id = x.Id, Name = x.Name, IsActive = x.IsActive }), search, state, page, size, ct);
         var items = await db.Pods.AsNoTracking().Include(x => x.BusinessUnit).Include(x => x.Members).ThenInclude(m => m.Person).Include(x => x.Applications)
             .Where(x => filter.Ids.Contains(x.Id)).AsSplitQuery().ToListAsync(ct);
         var people = items.SelectMany(p => p.Members).Select(m => m.PersonId).Distinct().ToList();

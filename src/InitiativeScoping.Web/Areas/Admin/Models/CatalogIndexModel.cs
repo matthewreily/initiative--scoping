@@ -5,7 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InitiativeScoping.Web.Areas.Admin.Models;
 
-public record CatalogName(int Id, string Name, bool IsActive);
+public record CatalogName
+{
+    public int Id { get; init; }
+    public required string Name { get; init; }
+    public bool IsActive { get; init; }
+}
 
 public record CatalogListFilter(string Search, string State, int Page, int PageSize, int Total, List<int> Ids)
 {

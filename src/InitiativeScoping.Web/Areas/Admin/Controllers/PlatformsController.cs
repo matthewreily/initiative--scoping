@@ -11,7 +11,7 @@ public class PlatformsController(AppDbContext db, IAuditLog audit) : AdminContro
 {
     public async Task<IActionResult> Index(string? search, string? state, int page = 1, int? size = null, CancellationToken ct = default)
     {
-        var filter = await CatalogListFilter.LoadAsync(db.Platforms.Select(x => new CatalogName(x.Id, x.Name, x.IsActive)), search, state, page, size, ct);
+        var filter = await CatalogListFilter.LoadAsync(db.Platforms.Select(x => new CatalogName { Id = x.Id, Name = x.Name, IsActive = x.IsActive }), search, state, page, size, ct);
         var items = await db.Platforms.AsNoTracking().Include(x => x.Applications).Where(x => filter.Ids.Contains(x.Id)).ToListAsync(ct);
         return View(new CatalogIndexModel<Platform>(items.OrderBy(x => filter.Ids.IndexOf(x.Id)).ToList(), filter));
     }
