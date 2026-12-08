@@ -13,7 +13,7 @@
             <td><input type="checkbox" class="form-check-input" name="entryIds" value="@e.Id" form="bulk-remap" data-bulk-item aria-label="Select entry" /></td>
             <td class="small">@e.SourceReference</td>
             <td class="small" data-sort="@e.ActualsImportId"><a asp-action="Details" asp-route-id="@e.ActualsImportId">#@e.ActualsImportId</a> @e.ActualsImport?.Source</td>
-            <td class="small">@e.ExternalProjectId</td>
+            <td class="small">@e.ExternalProjectId<div class="entry-source-reference small text-muted">Reference: @e.SourceReference<br />Import <a asp-action="Details" asp-route-id="@e.ActualsImportId">#@e.ActualsImportId</a> @e.ActualsImport?.Source</div></td>
             <td class="small">
                 @if (e.Person is not null) { <text>@e.Person.DisplayName</text> }
                 else { <span class="text-danger">@(e.ExternalPersonId ?? "(blank)")</span> }

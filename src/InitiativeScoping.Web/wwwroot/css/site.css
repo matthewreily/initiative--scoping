@@ -573,10 +573,12 @@ th .help-hint { font-weight: 600; }
 #entries-table th:first-child { width: 2rem; }
 #entries-table th:last-child { width: 32%; }
 #entries-table td { overflow-wrap: anywhere; }
+.entry-source-reference { display: none; }
 .mapping-form { display: grid; gap: .35rem; }
 .mapping-form .form-select, #bulk-remap .form-select { min-width: 0; max-width: 100%; }
 @media (max-width: 1399.98px) {
   #entries-table tr > :is(:nth-child(2), :nth-child(3), :nth-child(8)) { display: none; }
+  .entry-source-reference { display: block; }
 }
 @media (max-width: 767.98px) {
   .ratecard-tools { grid-template-columns: 1fr; }

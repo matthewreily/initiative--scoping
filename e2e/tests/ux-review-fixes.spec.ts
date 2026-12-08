@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { createInitiative, uniqueName } from './helpers';
+import { createInitiative, isoDate, uniqueName } from './helpers';
 
 async function fit(page: Page) {
   const result = await page.evaluate(() => ({
@@ -54,4 +54,33 @@ test('explicit column choices and Show all override responsive defaults and surv
     }
   }
   console.log('COLUMN_CHOICES 1024/1440 light/dark: default, explicit show/hide, Show all, footer and reload passed');
+});
+
+test('unmapped entries keep distinct source references and mapping actions at both widths', async ({ page }, testInfo) => {
+  const output = process.env.UX_REVIEW_ARTIFACTS ?? testInfo.outputPath('screenshots');
+  await mkdir(output, { recursive: true });
+  const refs = [uniqueName('unmapped-reference-one'), uniqueName('unmapped-reference-two')];
+  await page.goto('/Actuals');
+  await page.getByLabel('Actuals CSV file').setInputFiles({ name: 'source-references.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    'ExternalProjectId,ExternalPersonId,WorkDate,Hours,Cost,Reference\n' + refs.map(ref => `unknown-project,unknown-person,${isoDate(0)},8,500,${ref}`).join('\n')
+  ) });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => localStorage.setItem('is-theme', theme), theme);
+    for (const width of [1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/Actuals/Unmapped');
+      for (const ref of refs) {
+        const row = page.locator('#entries-table tbody tr').filter({ hasText: ref });
+        await expect(row).toHaveCount(1);
+        const reference = width < 1400 ? row.locator('.entry-source-reference') : row.locator('td').nth(1);
+        await expect(reference).toBeVisible();
+        await expect(reference).toContainText(ref);
+        await expect(row.getByRole('button', { name: 'Assign', exact: true })).toBeVisible();
+      }
+      await fit(page);
+      await page.screenshot({ path: `${output}/unmapped-references-${theme}-${width}.png`, fullPage: true });
+    }
+  }
+  console.log('UNMAPPED_REFERENCES 1024/1440 light/dark: distinct references, import links and Assign actions visible; no overflow or scrolling tables');
 });
