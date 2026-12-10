@@ -12,6 +12,9 @@
     <div class="mb-3"><label asp-for="BusinessUnitId" class="form-label">Business unit</label><select asp-for="BusinessUnitId" asp-items="@(new SelectList(Model.BusinessUnits, "Id", "Name"))" class="form-select"><option value="">Choose…</option></select></div>
     <div class="mb-3"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" class="form-control"></textarea></div>
     <fieldset class="mb-3"><legend class="h6">Leadership</legend>
+        <input asp-for="OriginalLeaderIds[nameof(Model.ScrumMasterId)]" type="hidden" />
+        <input asp-for="OriginalLeaderIds[nameof(Model.ProductManagerId)]" type="hidden" />
+        <input asp-for="OriginalLeaderIds[nameof(Model.EngineeringLeaderId)]" type="hidden" />
         <p class="small text-muted">Optional roster people; leaders do not need to be pod members.</p>
         <div class="mb-3"><label asp-for="ScrumMasterId" class="form-label"></label><select asp-for="ScrumMasterId" class="form-select"><option value="">None</option>
         @foreach (var person in Model.ScrumMasters)

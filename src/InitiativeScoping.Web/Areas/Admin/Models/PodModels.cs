@@ -26,6 +26,7 @@ public class PodEditModel : CatalogEditModel
     [Display(Name = "Scrum master")] public int? ScrumMasterId { get; set; }
     [Display(Name = "Product manager")] public int? ProductManagerId { get; set; }
     [Display(Name = "Engineering leader")] public int? EngineeringLeaderId { get; set; }
+    public Dictionary<string, int?> OriginalLeaderIds { get; set; } = [];
     public List<Person> ScrumMasters { get; set; } = [];
     public List<Person> ProductManagers { get; set; } = [];
     public List<Person> EngineeringLeaders { get; set; } = [];

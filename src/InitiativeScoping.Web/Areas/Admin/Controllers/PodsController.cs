@@ -50,15 +50,34 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         if (!await db.BusinessUnits.AnyAsync(x => x.Id == model.BusinessUnitId && (x.IsActive || x.Id == pod.BusinessUnitId), ct))
             ModelState.AddModelError(nameof(model.BusinessUnitId), "Choose an active business unit.");
         var people = model.PersonIds.Distinct().ToArray();
-        foreach (var (field, selected, current) in new[]
+        var leadershipChanges = new Dictionary<string, int?>();
+        foreach (var (field, label, selected, current) in new[]
         {
-            (nameof(model.ScrumMasterId), model.ScrumMasterId, pod.ScrumMasterId),
-            (nameof(model.ProductManagerId), model.ProductManagerId, pod.ProductManagerId),
-            (nameof(model.EngineeringLeaderId), model.EngineeringLeaderId, pod.EngineeringLeaderId)
+            (nameof(model.ScrumMasterId), "Scrum master", model.ScrumMasterId, pod.ScrumMasterId),
+            (nameof(model.ProductManagerId), "Product manager", model.ProductManagerId, pod.ProductManagerId),
+            (nameof(model.EngineeringLeaderId), "Engineering leader", model.EngineeringLeaderId, pod.EngineeringLeaderId)
         })
         {
+            if (id != 0)
+            {
+                if (model.OriginalLeaderIds.TryGetValue(field, out var original))
+                {
+                    if (selected == original) continue;
+                    if (current != original)
+                    {
+                        ModelState.AddModelError(field, $"{label} changed elsewhere. Reload the form and review the latest value before saving.");
+                        continue;
+                    }
+                }
+                else
+                {
+                    if (selected != current) ModelState.AddModelError(field, $"{label} needs its original value. Reload the form before changing it.");
+                    continue;
+                }
+            }
             if (selected is int personId && !await db.People.AnyAsync(p => p.Id == personId && (p.IsActive || p.Id == current), ct))
                 ModelState.AddModelError(field, "Choose an active roster person or retain the currently assigned person.");
+            leadershipChanges[field] = selected;
         }
         foreach (var personId in people)
         {
@@ -83,9 +102,9 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         foreach (var link in invalidated)
             audit.Record(nameof(Pod), pod.Id, AuditActions.Update, new { Operation = "RemovePodApplication", link.ApplicationId, Reason = "Platform removed from pod" });
         pod.Name = model.Name.Trim(); pod.IsActive = model.IsActive; pod.BusinessUnitId = model.BusinessUnitId; pod.Description = model.Description?.Trim();
-        pod.ScrumMasterId = model.ScrumMasterId;
-        pod.ProductManagerId = model.ProductManagerId;
-        pod.EngineeringLeaderId = model.EngineeringLeaderId;
+        pod.ScrumMasterId = leadershipChanges.GetValueOrDefault(nameof(model.ScrumMasterId), pod.ScrumMasterId);
+        pod.ProductManagerId = leadershipChanges.GetValueOrDefault(nameof(model.ProductManagerId), pod.ProductManagerId);
+        pod.EngineeringLeaderId = leadershipChanges.GetValueOrDefault(nameof(model.EngineeringLeaderId), pod.EngineeringLeaderId);
         pod.Members.RemoveAll(x => !people.Contains(x.PersonId));
         foreach (var personId in people.Except(pod.Members.Select(x => x.PersonId))) pod.Members.Add(new PodMember { PersonId = personId });
         foreach (var member in pod.Members) member.MembershipPercent = model.MembershipPercents.GetValueOrDefault(member.PersonId, 100m);
@@ -116,6 +135,9 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         model.BusinessUnits = await db.BusinessUnits.Where(x => x.IsActive || x.Id == model.BusinessUnitId).OrderBy(x => x.Name).ToListAsync(ct);
         model.People = await db.People.Where(x => x.IsActive).OrderBy(x => x.DisplayName).ToListAsync(ct);
         var current = await db.Pods.AsNoTracking().SingleOrDefaultAsync(p => p.Id == model.Id, ct);
+        model.OriginalLeaderIds.TryAdd(nameof(model.ScrumMasterId), current?.ScrumMasterId);
+        model.OriginalLeaderIds.TryAdd(nameof(model.ProductManagerId), current?.ProductManagerId);
+        model.OriginalLeaderIds.TryAdd(nameof(model.EngineeringLeaderId), current?.EngineeringLeaderId);
         var assigned = new[] { current?.ScrumMasterId, current?.ProductManagerId, current?.EngineeringLeaderId };
         var leadershipPeople = await db.People.Where(p => p.IsActive || assigned.Contains(p.Id)).OrderBy(p => p.DisplayName).ThenBy(p => p.Id).ToListAsync(ct);
         model.ScrumMasters = leadershipPeople.Where(p => p.IsActive || p.Id == current?.ScrumMasterId).ToList();

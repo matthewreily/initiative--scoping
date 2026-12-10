@@ -347,6 +347,75 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         Assert.Contains("Seats to update (0)", await client.GetStringAsync(preview));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unchanged_leadership_on_a_stale_form_preserves_newer_assignments(bool initiallyAssigned)
+    {
+        var client = Client();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var people = await db.People.Where(p => p.IsActive).Take(2).ToListAsync();
+        var original = initiallyAssigned ? (int?)people[0].Id : null;
+        var replacement = people[1].Id;
+        var pod = new Pod { Name = $"Stale leaders {Guid.NewGuid():N}", BusinessUnitId = people[0].BusinessUnitId, ScrumMasterId = original, ProductManagerId = original, EngineeringLeaderId = original };
+        db.Pods.Add(pod);
+        await db.SaveChangesAsync();
+        var edit = $"/Admin/Pods/Edit/{pod.Id}";
+        var html = await client.GetStringAsync(edit);
+        foreach (var field in new[] { nameof(Pod.ScrumMasterId), nameof(Pod.ProductManagerId), nameof(Pod.EngineeringLeaderId) })
+            Assert.Contains($"name=\"OriginalLeaderIds[{field}]\"", html);
+        pod.ScrumMasterId = pod.ProductManagerId = pod.EngineeringLeaderId = replacement;
+        await db.SaveChangesAsync();
+        var values = new Dictionary<string, string>
+        {
+            ["Name"] = pod.Name,
+            ["BusinessUnitId"] = pod.BusinessUnitId.ToString(), ["IsActive"] = "true", ["Description"] = "Description-only edit"
+        };
+        foreach (var field in new[] { nameof(Pod.ScrumMasterId), nameof(Pod.ProductManagerId), nameof(Pod.EngineeringLeaderId) })
+        {
+            values[field] = original?.ToString() ?? "";
+            values[$"OriginalLeaderIds[{field}]"] = original?.ToString() ?? "";
+        }
+        var response = await PostForm(client, html, edit, values.Select(p => (p.Key, p.Value)).ToArray());
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        await db.Entry(pod).ReloadAsync();
+        Assert.Equal("Description-only edit", pod.Description);
+        Assert.All(new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId }, id => Assert.Equal(replacement, id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Conflicting_leadership_changes_or_missing_originals_require_reload_without_writes(bool includeOriginals)
+    {
+        var client = Client();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var people = await db.People.Where(p => p.IsActive).Take(2).ToListAsync();
+        var pod = new Pod { Name = $"Conflict leaders {Guid.NewGuid():N}", BusinessUnitId = people[0].BusinessUnitId, ScrumMasterId = people[0].Id, ProductManagerId = people[0].Id, EngineeringLeaderId = people[0].Id };
+        db.Pods.Add(pod);
+        await db.SaveChangesAsync();
+        var edit = $"/Admin/Pods/Edit/{pod.Id}";
+        var html = await client.GetStringAsync(edit);
+        if (!includeOriginals) html = Regex.Replace(html, "<input[^>]*name=\"OriginalLeaderIds\\[[^\"]+\\]\"[^>]*>", "");
+        pod.ScrumMasterId = pod.ProductManagerId = pod.EngineeringLeaderId = people[1].Id;
+        await db.SaveChangesAsync();
+        var fields = new[] { ("Name", pod.Name), ("BusinessUnitId", pod.BusinessUnitId.ToString()), ("Description", "Must not save"), ("ScrumMasterId", ""), ("ProductManagerId", ""), ("EngineeringLeaderId", "") };
+        var response = await PostForm(client, html, edit, fields);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var error = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        foreach (var label in new[] { "Scrum master", "Product manager", "Engineering leader" })
+            Assert.Contains(label + (includeOriginals ? " changed elsewhere." : " needs its original value."), error);
+        await db.Entry(pod).ReloadAsync();
+        Assert.Null(pod.Description);
+        Assert.All(new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId }, id => Assert.Equal(people[1].Id, id));
+        Assert.False(await db.AuditEvents.AnyAsync(a => a.Entity == nameof(Pod) && a.EntityId == pod.Id.ToString()));
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, edit, edit, fields)).StatusCode);
+        await db.Entry(pod).ReloadAsync();
+        Assert.All(new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId }, id => Assert.Null(id));
+    }
+
     [Fact]
     public async Task Leaders_can_be_nonmembers_and_save_retain_inactive_clear_and_audit_each_role()
     {
@@ -453,9 +522,17 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
     private static async Task<HttpResponseMessage> Post(HttpClient client, string page, string action, params (string Key, string Value)[] fields)
     {
         var html = await client.GetStringAsync(page);
+        return await PostForm(client, html, action, fields);
+    }
+
+    private static async Task<HttpResponseMessage> PostForm(HttpClient client, string html, string action, params (string Key, string Value)[] fields)
+    {
+        var originals = Regex.Matches(html, "<input[^>]*>").Select(input =>
+            (Key: WebUtility.HtmlDecode(Regex.Match(input.Value, "name=\"([^\"]+)\"").Groups[1].Value), Value: WebUtility.HtmlDecode(Regex.Match(input.Value, "value=\"([^\"]*)\"").Groups[1].Value)))
+            .Where(input => input.Key.StartsWith("OriginalLeaderIds[", StringComparison.Ordinal) && fields.All(f => f.Key != input.Key));
         var token = Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
         Assert.NotEmpty(token);
-        return await client.PostAsync(action, new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Key, f.Value)).Append(new("__RequestVerificationToken", WebUtility.HtmlDecode(token)))));
+        return await client.PostAsync(action, new FormUrlEncodedContent(fields.Concat(originals).Select(f => new KeyValuePair<string, string>(f.Key, f.Value)).Append(new("__RequestVerificationToken", WebUtility.HtmlDecode(token)))));
     }
 
     [Fact]
