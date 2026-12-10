@@ -12,6 +12,10 @@ public record PodReportRow(int Id, string Name, string BusinessUnit,
     IReadOnlyList<PodReportCount> ResourceTypes, IReadOnlyList<PodReportCount> ResourcingClasses,
     IReadOnlyList<PodReportPlatform> Platforms, IReadOnlyList<string> StandaloneApplications)
 {
+    public string ScrumMaster { get; init; } = "None";
+    public string ProductManager { get; init; } = "None";
+    public string EngineeringLeader { get; init; } = "None";
+
     public static PodReportRow From(Pod pod)
     {
         var active = pod.Members.Where(m => m.Person!.IsActive).Select(m => m.Person!).ToList();
@@ -25,7 +29,12 @@ public record PodReportRow(int Id, string Name, string BusinessUnit,
                 pod.Applications.Where(a => a.SoftwareApplication!.PlatformId == p.PlatformId)
                     .OrderBy(a => a.SoftwareApplication!.Name).Select(a => a.SoftwareApplication!.Name).ToList())).ToList(),
             pod.Applications.Where(a => a.SoftwareApplication!.PlatformId is null)
-                .OrderBy(a => a.SoftwareApplication!.Name).Select(a => a.SoftwareApplication!.Name).ToList());
+                .OrderBy(a => a.SoftwareApplication!.Name).Select(a => a.SoftwareApplication!.Name).ToList())
+        {
+            ScrumMaster = pod.ScrumMaster?.DisplayName ?? "None",
+            ProductManager = pod.ProductManager?.DisplayName ?? "None",
+            EngineeringLeader = pod.EngineeringLeader?.DisplayName ?? "None"
+        };
     }
 
     private static List<PodReportCount> Counts(IEnumerable<string> names) => names.GroupBy(n => n)

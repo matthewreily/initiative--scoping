@@ -29,6 +29,7 @@ public class PodsController(AppDbContext db) : Controller
         filter = filter?.Trim() ?? string.Empty;
         var query = db.Pods.AsNoTracking().Where(p => p.IsActive);
         var pods = await query.Include(p => p.BusinessUnit)
+            .Include(p => p.ScrumMaster).Include(p => p.ProductManager).Include(p => p.EngineeringLeader)
             .Include(p => p.Members).ThenInclude(m => m.Person).ThenInclude(p => p!.ResourceType)
             .Include(p => p.Members).ThenInclude(m => m.Person).ThenInclude(p => p!.ResourcingClass)
             .Include(p => p.Platforms).ThenInclude(p => p.Platform)

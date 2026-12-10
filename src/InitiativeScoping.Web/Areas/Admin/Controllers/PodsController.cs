@@ -28,6 +28,7 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         return pod is null ? NotFound() : View(await Populate(new PodEditModel
         {
             Id = id, Name = pod.Name, IsActive = pod.IsActive, BusinessUnitId = pod.BusinessUnitId, Description = pod.Description,
+            ScrumMasterId = pod.ScrumMasterId, ProductManagerId = pod.ProductManagerId, EngineeringLeaderId = pod.EngineeringLeaderId,
             PersonIds = pod.Members.Select(x => x.PersonId).ToArray(), MembershipPercents = pod.Members.ToDictionary(x => x.PersonId, x => x.MembershipPercent), ApplicationIds = pod.Applications.Select(x => x.ApplicationId).ToArray(), PlatformIds = pod.Platforms.Select(x => x.PlatformId).ToArray()
         }, ct));
     }
@@ -49,6 +50,16 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         if (!await db.BusinessUnits.AnyAsync(x => x.Id == model.BusinessUnitId && (x.IsActive || x.Id == pod.BusinessUnitId), ct))
             ModelState.AddModelError(nameof(model.BusinessUnitId), "Choose an active business unit.");
         var people = model.PersonIds.Distinct().ToArray();
+        foreach (var (field, selected, current) in new[]
+        {
+            (nameof(model.ScrumMasterId), model.ScrumMasterId, pod.ScrumMasterId),
+            (nameof(model.ProductManagerId), model.ProductManagerId, pod.ProductManagerId),
+            (nameof(model.EngineeringLeaderId), model.EngineeringLeaderId, pod.EngineeringLeaderId)
+        })
+        {
+            if (selected is int personId && !await db.People.AnyAsync(p => p.Id == personId && (p.IsActive || p.Id == current), ct))
+                ModelState.AddModelError(field, "Choose an active roster person or retain the currently assigned person.");
+        }
         foreach (var personId in people)
         {
             var percent = model.MembershipPercents.GetValueOrDefault(personId, 100m);
@@ -72,6 +83,9 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         foreach (var link in invalidated)
             audit.Record(nameof(Pod), pod.Id, AuditActions.Update, new { Operation = "RemovePodApplication", link.ApplicationId, Reason = "Platform removed from pod" });
         pod.Name = model.Name.Trim(); pod.IsActive = model.IsActive; pod.BusinessUnitId = model.BusinessUnitId; pod.Description = model.Description?.Trim();
+        pod.ScrumMasterId = model.ScrumMasterId;
+        pod.ProductManagerId = model.ProductManagerId;
+        pod.EngineeringLeaderId = model.EngineeringLeaderId;
         pod.Members.RemoveAll(x => !people.Contains(x.PersonId));
         foreach (var personId in people.Except(pod.Members.Select(x => x.PersonId))) pod.Members.Add(new PodMember { PersonId = personId });
         foreach (var member in pod.Members) member.MembershipPercent = model.MembershipPercents.GetValueOrDefault(member.PersonId, 100m);
@@ -101,6 +115,12 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
     {
         model.BusinessUnits = await db.BusinessUnits.Where(x => x.IsActive || x.Id == model.BusinessUnitId).OrderBy(x => x.Name).ToListAsync(ct);
         model.People = await db.People.Where(x => x.IsActive).OrderBy(x => x.DisplayName).ToListAsync(ct);
+        var current = await db.Pods.AsNoTracking().SingleOrDefaultAsync(p => p.Id == model.Id, ct);
+        var assigned = new[] { current?.ScrumMasterId, current?.ProductManagerId, current?.EngineeringLeaderId };
+        var leadershipPeople = await db.People.Where(p => p.IsActive || assigned.Contains(p.Id)).OrderBy(p => p.DisplayName).ThenBy(p => p.Id).ToListAsync(ct);
+        model.ScrumMasters = leadershipPeople.Where(p => p.IsActive || p.Id == current?.ScrumMasterId).ToList();
+        model.ProductManagers = leadershipPeople.Where(p => p.IsActive || p.Id == current?.ProductManagerId).ToList();
+        model.EngineeringLeaders = leadershipPeople.Where(p => p.IsActive || p.Id == current?.EngineeringLeaderId).ToList();
         model.Applications = await db.Applications.Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync(ct);
         model.Platforms = await db.Platforms.Where(x => x.IsActive || model.PlatformIds.Contains(x.Id)).OrderBy(x => x.Name).ToListAsync(ct);
         var otherMemberships = await db.PodMembers.Where(m => m.PodId != model.Id && model.PersonIds.Contains(m.PersonId)).Select(m => new { m.PersonId, m.MembershipPercent }).ToListAsync(ct);
@@ -109,5 +129,5 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
             .Select(p => PodMembershipWarning.For(p.DisplayName, p.Total)).OfType<string>().ToList();
         return model;
     }
-    private static object Snapshot(Pod p) => new { p.Name, p.IsActive, p.BusinessUnitId, p.Description, PersonIds = p.Members.Select(x => x.PersonId).ToArray(), Memberships = p.Members.Select(x => new { x.PersonId, x.MembershipPercent }).ToArray(), ApplicationIds = p.Applications.Select(x => x.ApplicationId).ToArray(), PlatformIds = p.Platforms.Select(x => x.PlatformId).ToArray() };
+    private static object Snapshot(Pod p) => new { p.Name, p.IsActive, p.BusinessUnitId, p.Description, p.ScrumMasterId, p.ProductManagerId, p.EngineeringLeaderId, PersonIds = p.Members.Select(x => x.PersonId).ToArray(), Memberships = p.Members.Select(x => new { x.PersonId, x.MembershipPercent }).ToArray(), ApplicationIds = p.Applications.Select(x => x.ApplicationId).ToArray(), PlatformIds = p.Platforms.Select(x => x.PlatformId).ToArray() };
 }

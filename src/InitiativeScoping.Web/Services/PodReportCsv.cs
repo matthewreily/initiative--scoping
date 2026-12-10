@@ -19,7 +19,7 @@ public static class PodReportCsv
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
         using var csv = new CsvWriter(writer, config, leaveOpen: true);
         void Field(string value) => csv.WriteField(SpreadsheetCsvText.Escape(value, config.WhiteSpaceChars));
-        foreach (var header in new[] { "Pod", "Business unit", "Active members" }
+        foreach (var header in new[] { "Pod", "Business unit", "Scrum master", "Product manager", "Engineering leader", "Active members" }
             .Concat(types.Select(t => "Type: " + t)).Concat(classes.Select(c => "Class: " + c))
             .Concat(["Platforms", "Applications"])) Field(header);
         csv.NextRecord();
@@ -27,6 +27,9 @@ public static class PodReportCsv
         {
             Field(pod.Name);
             Field(pod.BusinessUnit);
+            Field(pod.ScrumMaster);
+            Field(pod.ProductManager);
+            Field(pod.EngineeringLeader);
             Field(pod.ActiveMemberCount.ToString(CultureInfo.InvariantCulture));
             foreach (var type in types)
                 Field((pod.ResourceTypes.FirstOrDefault(c => c.Name == type)?.Count ?? 0).ToString(CultureInfo.InvariantCulture));

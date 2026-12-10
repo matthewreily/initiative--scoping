@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using InitiativeScoping.Domain.Entities;
 using InitiativeScoping.Domain.Enums;
@@ -344,6 +345,107 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
             Assert.Contains(await db.AuditEvents.Where(a => a.Entity == nameof(Initiative) && a.EntityId == id.ToString()).Select(a => a.DiffJson).ToListAsync(), json => json?.Contains("MembershipUpdates") == true);
         }
         Assert.Contains("Seats to update (0)", await client.GetStringAsync(preview));
+    }
+
+    [Fact]
+    public async Task Leaders_can_be_nonmembers_and_save_retain_inactive_clear_and_audit_each_role()
+    {
+        var client = Client();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sample = await db.People.FirstAsync();
+        var leaders = Enumerable.Range(0, 3).Select(n => new Person
+        {
+            DisplayName = $"Leader {n} {Guid.NewGuid():N}", Location = sample.Location,
+            ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId,
+            ResourcingClassId = sample.ResourcingClassId, BusinessUnitId = sample.BusinessUnitId
+        }).ToArray();
+        db.People.AddRange(leaders);
+        await db.SaveChangesAsync();
+        var fields = new[] { nameof(Pod.ScrumMasterId), nameof(Pod.ProductManagerId), nameof(Pod.EngineeringLeaderId) };
+        var name = $"Leadership {Guid.NewGuid():N}";
+        var common = new[] { ("Name", name), ("BusinessUnitId", sample.BusinessUnitId.ToString()), ("IsActive", "true") };
+        var selected = fields.Select((field, n) => (field, leaders[n].Id.ToString())).ToArray();
+        var create = "/Admin/Pods/Create";
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, create, create, common.Concat(selected).ToArray())).StatusCode);
+        var pod = await db.Pods.SingleAsync(p => p.Name == name);
+        Assert.Empty(await db.PodMembers.Where(m => m.PodId == pod.Id).ToListAsync());
+        Assert.Equal(leaders.Select(p => (int?)p.Id), new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId });
+        var created = await db.AuditEvents.SingleAsync(a => a.Entity == nameof(Pod) && a.EntityId == pod.Id.ToString());
+        using (var audit = JsonDocument.Parse(created.DiffJson!))
+            for (var n = 0; n < fields.Length; n++) Assert.Equal(leaders[n].Id, audit.RootElement.GetProperty("After").GetProperty(fields[n]).GetInt32());
+
+        foreach (var leader in leaders) leader.IsActive = false;
+        await db.SaveChangesAsync();
+        var edit = $"/Admin/Pods/Edit/{pod.Id}";
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(edit));
+        foreach (var leader in leaders) Assert.Contains(leader.DisplayName + " (inactive)", html);
+        var invalid = await Post(client, edit, edit, common.Concat(selected).Select(f => f.Item1 == "Name" ? ("Name", "") : f).ToArray());
+        Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
+        foreach (var leader in leaders) Assert.Contains(leader.DisplayName + " (inactive)", WebUtility.HtmlDecode(await invalid.Content.ReadAsStringAsync()));
+        var invalidClear = await Post(client, edit, edit, ("Name", ""), ("BusinessUnitId", sample.BusinessUnitId.ToString()), ("ScrumMasterId", ""), ("ProductManagerId", ""), ("EngineeringLeaderId", ""));
+        foreach (var leader in leaders) Assert.Contains(leader.DisplayName + " (inactive)", WebUtility.HtmlDecode(await invalidClear.Content.ReadAsStringAsync()));
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, edit, edit, common.Concat(selected).ToArray())).StatusCode);
+        await db.Entry(pod).ReloadAsync();
+        Assert.Equal(leaders.Select(p => (int?)p.Id), new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId });
+
+        var before = await db.AuditEvents.CountAsync(a => a.Entity == nameof(Pod) && a.EntityId == pod.Id.ToString());
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, edit, edit, common.Concat(fields.Select(f => (f, ""))).ToArray())).StatusCode);
+        await db.Entry(pod).ReloadAsync();
+        Assert.All(new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId }, id => Assert.Null(id));
+        var events = await db.AuditEvents.Where(a => a.Entity == nameof(Pod) && a.EntityId == pod.Id.ToString()).OrderBy(a => a.Id).ToListAsync();
+        Assert.Equal(before + 1, events.Count);
+        using var cleared = JsonDocument.Parse(events[^1].DiffJson!);
+        for (var n = 0; n < fields.Length; n++)
+        {
+            Assert.Equal(leaders[n].Id, cleared.RootElement.GetProperty("Before").GetProperty(fields[n]).GetInt32());
+            Assert.Equal(JsonValueKind.Null, cleared.RootElement.GetProperty("After").GetProperty(fields[n]).ValueKind);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Leadership_rejects_missing_or_newly_assigned_inactive_people_without_writes(bool inactive)
+    {
+        var client = Client();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sample = await db.People.FirstAsync();
+        var leader = new Person { DisplayName = $"Inactive leader {Guid.NewGuid():N}", IsActive = false, Location = sample.Location, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, BusinessUnitId = sample.BusinessUnitId };
+        db.People.Add(leader);
+        var pod = new Pod { Name = $"Invalid leader {Guid.NewGuid():N}", BusinessUnitId = sample.BusinessUnitId };
+        db.Pods.Add(pod);
+        await db.SaveChangesAsync();
+        var value = (inactive ? leader.Id : int.MaxValue).ToString();
+        foreach (var path in new[] { "/Admin/Pods/Create", $"/Admin/Pods/Edit/{pod.Id}" })
+        {
+            var response = await Post(client, path, path, ("Name", pod.Name + " changed"), ("BusinessUnitId", pod.BusinessUnitId.ToString()), ("ScrumMasterId", value), ("ProductManagerId", value), ("EngineeringLeaderId", value));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("Choose an active roster person", await response.Content.ReadAsStringAsync());
+        }
+        await db.Entry(pod).ReloadAsync();
+        Assert.All(new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId }, id => Assert.Null(id));
+        Assert.False(await db.Pods.AnyAsync(p => p.Name == pod.Name + " changed"));
+        Assert.False(await db.AuditEvents.AnyAsync(a => a.Entity == nameof(Pod) && a.EntityId == pod.Id.ToString()));
+    }
+
+    [Fact]
+    public async Task Deleting_a_leadership_only_person_through_admin_nulls_all_roles()
+    {
+        var client = Client();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sample = await db.People.FirstAsync();
+        var leader = new Person { DisplayName = $"Deleted leader {Guid.NewGuid():N}", Location = sample.Location, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, BusinessUnitId = sample.BusinessUnitId };
+        var pod = new Pod { Name = $"Deleted leadership {Guid.NewGuid():N}", BusinessUnitId = sample.BusinessUnitId, ScrumMaster = leader, ProductManager = leader, EngineeringLeader = leader };
+        db.Pods.Add(pod);
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(client, "/Admin/People", $"/Admin/People/Delete/{leader.Id}")).StatusCode);
+        db.ChangeTracker.Clear();
+        Assert.False(await db.People.AnyAsync(p => p.Id == leader.Id));
+        pod = await db.Pods.SingleAsync(p => p.Id == pod.Id);
+        Assert.All(new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId }, id => Assert.Null(id));
     }
 
     private HttpClient Client() => factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

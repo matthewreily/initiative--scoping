@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using CsvHelper;
 using InitiativeScoping.Domain.Entities;
 using InitiativeScoping.Infrastructure.Persistence;
@@ -10,6 +11,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PdfSharp.Pdf.IO;
+using PdfSharp.Pdf.Content;
+using PdfSharp.Pdf.Content.Objects;
 
 namespace InitiativeScoping.Integration.Tests;
 
@@ -157,12 +160,12 @@ public class PodReportsTests
         var bytes = await response.Content.ReadAsByteArrayAsync();
         Assert.False(bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf }));
         var records = ReadCsv(Encoding.UTF8.GetString(bytes));
-        Assert.Equal(new[] { "Pod", "Business unit", "Active members", "Type: Report designer", "Type: Report engineer",
+        Assert.Equal(new[] { "Pod", "Business unit", "Scrum master", "Product manager", "Engineering leader", "Active members", "Type: Report designer", "Type: Report engineer",
             "Class: Report employee", "Class: Report partner", "Platforms", "Applications" }, records[0]);
         Assert.Equal(3, records.Count);
-        Assert.Equal(new[] { "Reports Alpha", "Report BU A", "3", "1", "2", "2", "1", "A report platform;Report platform",
+        Assert.Equal(new[] { "Reports Alpha", "Report BU A", "None", "None", "None", "3", "1", "2", "2", "1", "A report platform;Report platform",
             "A portal (A report platform);Report portal (Report platform);Report standalone" }, records[1]);
-        Assert.Equal(new[] { "Reports Beta", "Report BU B", "0", "0", "0", "0", "0", "", "" }, records[2]);
+        Assert.Equal(new[] { "Reports Beta", "Report BU B", "None", "None", "None", "0", "0", "0", "0", "0", "", "" }, records[2]);
         Assert.Equal(bytes, await client.GetByteArrayAsync("/Pods/ReportCsv?filter=REPORTS"));
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/Pods/Report?filter=REPORTS"));
         Assert.Contains("Download CSV", html);
@@ -182,10 +185,10 @@ public class PodReportsTests
         var client = factory.CreateClient();
         await Seed(factory);
         var records = ReadCsv(await client.GetStringAsync("/Pods/ReportCsv?filter=" + Uri.EscapeDataString(filter)));
-        Assert.Equal(columns, records[0].Length);
+        Assert.Equal(columns + 3, records[0].Length);
         Assert.Equal(expectedPod is null ? 1 : 2, records.Count);
         if (expectedPod is not null) Assert.Equal(expectedPod, records[1][0]);
-        if (columns == 5) Assert.Equal(new[] { "Pod", "Business unit", "Active members", "Platforms", "Applications" }, records[0]);
+        if (columns == 5) Assert.Equal(new[] { "Pod", "Business unit", "Scrum master", "Product manager", "Engineering leader", "Active members", "Platforms", "Applications" }, records[0]);
     }
 
     [Theory]
@@ -208,9 +211,12 @@ public class PodReportsTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var platform = new Platform { Name = text };
+            var sample = await db.People.FirstAsync();
+            var leader = new Person { DisplayName = text, Location = sample.Location, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, BusinessUnitId = sample.BusinessUnitId };
             db.Pods.Add(new Pod
             {
                 Name = text, BusinessUnit = new() { Name = text },
+                ScrumMaster = leader, ProductManager = leader, EngineeringLeader = leader,
                 Platforms = [new() { Platform = platform }],
                 Applications = [new() { SoftwareApplication = new() { Name = text, Platform = platform } }]
             });
@@ -221,8 +227,93 @@ public class PodReportsTests
         var prefix = trimmed.StartsWith('"') ? "" : "'";
         var row = Assert.Single(records.Skip(1).Where(r => r[0] == prefix + trimmed));
         Assert.Equal(prefix + trimmed, row[1]);
+        Assert.All(row.Skip(2).Take(3), value => Assert.Equal(prefix + trimmed, value));
         Assert.Equal(prefix + trimmed, row[^2]);
         Assert.Equal(prefix + $"{trimmed} ({text})", row[^1]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task All_reports_show_assigned_leaders_including_inactive_people_or_None(bool assigned)
+    {
+        await using var factory = new ViewerOnlyFactory();
+        var client = factory.CreateClient();
+        await Seed(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pod = await db.Pods.SingleAsync(p => p.Name == "Reports Beta");
+            var sample = await db.People.FirstAsync();
+            Person Leader(string name, bool active) => new() { DisplayName = name, IsActive = active, Location = sample.Location, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, BusinessUnitId = sample.BusinessUnitId };
+            if (assigned)
+            {
+                pod.ScrumMaster = Leader("Scrum Leader", false);
+                pod.ProductManager = Leader("Product Leader", true);
+                pod.EngineeringLeader = Leader("Engineering Leader", true);
+                await db.SaveChangesAsync();
+            }
+        }
+        var labels = new[] { "Scrum master", "Product manager", "Engineering leader" };
+        var values = assigned ? new[] { "Scrum Leader", "Product Leader", "Engineering Leader" } : new[] { "None", "None", "None" };
+        foreach (var path in new[] { "/Pods", "/Pods/Report" })
+        {
+            var html = WebUtility.HtmlDecode(await client.GetStringAsync(path + "?filter=Reports%20Beta"));
+            for (var n = 0; n < labels.Length; n++)
+                Assert.Matches($"<dt[^>]*>{labels[n]}</dt>\\s*<dd[^>]*>{values[n]}</dd>", html);
+        }
+        foreach (var path in new[] { "/Pods/DirectoryPdf", "/Pods/ReportPdf" })
+        {
+            using var pdf = PdfReader.Open(new MemoryStream(await client.GetByteArrayAsync(path + "?filter=Reports%20Beta")), PdfDocumentOpenMode.Import);
+            var text = Regex.Replace(ExtractPdfText(pdf), @"\s+", "");
+            for (var n = 0; n < labels.Length; n++) Assert.Contains(Regex.Replace(labels[n] + ":" + values[n], @"\s+", ""), text);
+        }
+        var records = ReadCsv(await client.GetStringAsync("/Pods/ReportCsv?filter=Reports%20Beta"));
+        Assert.Equal(labels, records[0].Skip(2).Take(3));
+        Assert.Equal(values, records[1].Skip(2).Take(3));
+    }
+
+    private static string ExtractPdfText(PdfSharp.Pdf.PdfDocument pdf)
+    {
+        var text = new StringBuilder();
+        foreach (var page in pdf.Pages)
+        {
+            var fonts = page.Resources.Elements.GetDictionary("/Font")!;
+            var maps = fonts.Elements.Keys.ToDictionary(key => key, key =>
+            {
+                var font = fonts.Elements.GetDictionary(key)!;
+                var unicode = font.Elements.GetDictionary("/ToUnicode");
+                if (unicode is null)
+                {
+                    Assert.Equal("/WinAnsiEncoding", font.Elements.GetName("/Encoding"));
+                    return (Map: Enumerable.Range(0, 256).ToDictionary(code => code, code => CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString([(byte)code])), Width: 1);
+                }
+                var cmap = Encoding.ASCII.GetString(unicode.Stream.UnfilteredValue);
+                var map = new Dictionary<int, string>();
+                foreach (Match block in Regex.Matches(cmap, @"beginbfchar(.*?)endbfchar", RegexOptions.Singleline))
+                    foreach (Match pair in Regex.Matches(block.Groups[1].Value, @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>"))
+                        map[Convert.ToInt32(pair.Groups[1].Value, 16)] = Encoding.BigEndianUnicode.GetString(Convert.FromHexString(pair.Groups[2].Value));
+                return (Map: map, Width: 2);
+            });
+            (Dictionary<int, string> Map, int Width)? current = null;
+            void Read(CObject obj)
+            {
+                if (obj is COperator op)
+                {
+                    if (op.OpCode.Name == "Tf") current = maps[((CName)op.Operands[0]).Name];
+                    else if (op.OpCode.Name is "Tj" or "TJ") foreach (var operand in op.Operands) Read(operand);
+                }
+                else if (obj is CSequence sequence) foreach (var child in sequence) Read(child);
+                else if (obj is CString str)
+                {
+                    var (map, width) = current ?? throw new InvalidOperationException("Text without a selected font.");
+                    for (var n = 0; n < str.Value.Length; n += width)
+                        text.Append(map.GetValueOrDefault(width == 1 ? str.Value[n] : (str.Value[n] << 8) | str.Value[n + 1], "?"));
+                }
+            }
+            Read(ContentReader.ReadContent(page));
+        }
+        return text.ToString();
     }
 
     private static List<string[]> ReadCsv(string text)

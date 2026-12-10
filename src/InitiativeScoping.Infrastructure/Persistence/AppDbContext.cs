@@ -94,6 +94,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.BusinessUnit).WithMany().HasForeignKey(x => x.BusinessUnitId).OnDelete(DeleteBehavior.Restrict);
         });
         b.Entity<PodMember>().HasKey(x => new { x.PodId, x.PersonId });
+        b.Entity<Pod>().HasOne(x => x.ScrumMaster).WithMany().HasForeignKey(x => x.ScrumMasterId).OnDelete(DeleteBehavior.SetNull);
+        b.Entity<Pod>().HasOne(x => x.ProductManager).WithMany().HasForeignKey(x => x.ProductManagerId).OnDelete(DeleteBehavior.SetNull);
+        b.Entity<Pod>().HasOne(x => x.EngineeringLeader).WithMany().HasForeignKey(x => x.EngineeringLeaderId).OnDelete(DeleteBehavior.SetNull);
         b.Entity<PodMember>().Property(x => x.MembershipPercent).HasDefaultValue(100m);
         b.Entity<PodMember>().ToTable(t => t.HasCheckConstraint("CK_PodMembers_MembershipPercent", "CAST(\"MembershipPercent\" AS numeric) >= 1 AND CAST(\"MembershipPercent\" AS numeric) <= 100"));
         b.Entity<PodMember>().HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);

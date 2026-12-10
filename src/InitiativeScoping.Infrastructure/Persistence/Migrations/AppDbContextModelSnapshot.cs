@@ -1339,6 +1339,9 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<int?>("EngineeringLeaderId")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -1348,12 +1351,24 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .UseCollation("case_insensitive");
 
+                    b.Property<int?>("ProductManagerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ScrumMasterId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BusinessUnitId");
 
+                    b.HasIndex("EngineeringLeaderId");
+
                     b.HasIndex("Name")
                         .IsUnique();
+
+                    b.HasIndex("ProductManagerId");
+
+                    b.HasIndex("ScrumMasterId");
 
                     b.ToTable("Pods");
                 });
@@ -2241,7 +2256,28 @@ namespace InitiativeScoping.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("InitiativeScoping.Domain.Entities.Person", "EngineeringLeader")
+                        .WithMany()
+                        .HasForeignKey("EngineeringLeaderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("InitiativeScoping.Domain.Entities.Person", "ProductManager")
+                        .WithMany()
+                        .HasForeignKey("ProductManagerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("InitiativeScoping.Domain.Entities.Person", "ScrumMaster")
+                        .WithMany()
+                        .HasForeignKey("ScrumMasterId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("BusinessUnit");
+
+                    b.Navigation("EngineeringLeader");
+
+                    b.Navigation("ProductManager");
+
+                    b.Navigation("ScrumMaster");
                 });
 
             modelBuilder.Entity("InitiativeScoping.Domain.Entities.PodApplication", b =>
