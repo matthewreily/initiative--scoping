@@ -140,6 +140,10 @@ public class PodsController(AppDbContext db, IAuditLog audit) : AdminControllerB
         model.OriginalLeaderIds.TryAdd(nameof(model.EngineeringLeaderId), current?.EngineeringLeaderId);
         var assigned = new[] { current?.ScrumMasterId, current?.ProductManagerId, current?.EngineeringLeaderId };
         var leadershipPeople = await db.People.Where(p => p.IsActive || assigned.Contains(p.Id)).OrderBy(p => p.DisplayName).ThenBy(p => p.Id).ToListAsync(ct);
+        var duplicates = leadershipPeople.GroupBy(p => p.DisplayName, StringComparer.InvariantCultureIgnoreCase)
+            .Where(g => g.Count() > 1).SelectMany(g => g).Select(p => p.Id).ToHashSet();
+        model.LeadershipLabels = leadershipPeople.ToDictionary(p => p.Id, p => !duplicates.Contains(p.Id) ? p.DisplayName
+            : $"{p.DisplayName} ({(string.IsNullOrWhiteSpace(p.ExternalIds) ? $"Person #{p.Id}" : $"{p.ExternalIds}; Person #{p.Id}")})");
         model.ScrumMasters = leadershipPeople.Where(p => p.IsActive || p.Id == current?.ScrumMasterId).ToList();
         model.ProductManagers = leadershipPeople.Where(p => p.IsActive || p.Id == current?.ProductManagerId).ToList();
         model.EngineeringLeaders = leadershipPeople.Where(p => p.IsActive || p.Id == current?.EngineeringLeaderId).ToList();

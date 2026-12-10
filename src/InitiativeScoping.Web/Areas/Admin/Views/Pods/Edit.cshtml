@@ -18,15 +18,15 @@
         <p class="small text-muted">Optional roster people; leaders do not need to be pod members.</p>
         <div class="mb-3"><label asp-for="ScrumMasterId" class="form-label"></label><select asp-for="ScrumMasterId" class="form-select"><option value="">None</option>
         @foreach (var person in Model.ScrumMasters)
-        { <option value="@person.Id">@person.DisplayName@(person.IsActive ? "" : " (inactive)")</option> }
+        { <option value="@person.Id">@Model.LeadershipLabels[person.Id]@(person.IsActive ? "" : " (inactive)")</option> }
         </select></div>
         <div class="mb-3"><label asp-for="ProductManagerId" class="form-label"></label><select asp-for="ProductManagerId" class="form-select"><option value="">None</option>
         @foreach (var person in Model.ProductManagers)
-        { <option value="@person.Id">@person.DisplayName@(person.IsActive ? "" : " (inactive)")</option> }
+        { <option value="@person.Id">@Model.LeadershipLabels[person.Id]@(person.IsActive ? "" : " (inactive)")</option> }
         </select></div>
         <div class="mb-3"><label asp-for="EngineeringLeaderId" class="form-label"></label><select asp-for="EngineeringLeaderId" class="form-select"><option value="">None</option>
         @foreach (var person in Model.EngineeringLeaders)
-        { <option value="@person.Id">@person.DisplayName@(person.IsActive ? "" : " (inactive)")</option> }
+        { <option value="@person.Id">@Model.LeadershipLabels[person.Id]@(person.IsActive ? "" : " (inactive)")</option> }
         </select></div>
     </fieldset>
     <fieldset class="mb-3" data-filter-picker><legend class="h6">Active roster members</legend>

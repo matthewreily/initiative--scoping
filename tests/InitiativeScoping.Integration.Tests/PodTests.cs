@@ -416,6 +416,54 @@ public class PodTests(WebAppFactory factory) : IClassFixture<WebAppFactory>
         Assert.All(new[] { pod.ScrumMasterId, pod.ProductManagerId, pod.EngineeringLeaderId }, id => Assert.Null(id));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Duplicate_leadership_names_show_roster_identifiers_or_person_keys_and_retain_inactive_markers(bool withIdentifiers)
+    {
+        var client = Client();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sample = await db.People.FirstAsync();
+        var name = $"Same name {Guid.NewGuid():N}";
+        var duplicates = Enumerable.Range(0, 3).Select(n => new Person
+        {
+            DisplayName = n == 1 ? name.ToUpperInvariant() : name, IsActive = n != 2,
+            ExternalIds = withIdentifiers ? $"leader-{n}@example.test" : n == 1 ? " " : null,
+            Location = sample.Location, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId,
+            ResourcingClassId = sample.ResourcingClassId, BusinessUnitId = sample.BusinessUnitId
+        }).ToArray();
+        var unique = new Person { DisplayName = $"Unique leader {Guid.NewGuid():N}", ExternalIds = "unique@example.test", Location = sample.Location, ResourceTypeId = sample.ResourceTypeId, SeniorityId = sample.SeniorityId, ResourcingClassId = sample.ResourcingClassId, BusinessUnitId = sample.BusinessUnitId };
+        db.People.AddRange(duplicates.Append(unique));
+        var pod = new Pod { Name = $"Duplicate leaders {Guid.NewGuid():N}", BusinessUnitId = sample.BusinessUnitId, ScrumMaster = duplicates[2], ProductManager = duplicates[2], EngineeringLeader = duplicates[2] };
+        db.Pods.Add(pod);
+        await db.SaveChangesAsync();
+        var edit = $"/Admin/Pods/Edit/{pod.Id}";
+        var invalid = await Post(client, edit, edit, ("Name", ""), ("BusinessUnitId", pod.BusinessUnitId.ToString()), ("ScrumMasterId", duplicates[2].Id.ToString()), ("ProductManagerId", duplicates[2].Id.ToString()), ("EngineeringLeaderId", duplicates[2].Id.ToString()));
+        foreach (var (html, creating) in new[]
+        {
+            (await client.GetStringAsync("/Admin/Pods/Create"), true),
+            (await client.GetStringAsync(edit), false),
+            (await invalid.Content.ReadAsStringAsync(), false)
+        })
+        {
+            foreach (var field in new[] { nameof(Pod.ScrumMasterId), nameof(Pod.ProductManagerId), nameof(Pod.EngineeringLeaderId) })
+            {
+                var select = Regex.Match(WebUtility.HtmlDecode(html), $"<select[^>]*id=\"{field}\"[^>]*>(.*?)</select>", RegexOptions.Singleline).Groups[1].Value;
+                Assert.NotEmpty(select);
+                foreach (var person in duplicates.Where(p => !creating || p.IsActive))
+                {
+                    var identifier = withIdentifiers ? $"{person.ExternalIds}; Person #{person.Id}" : $"Person #{person.Id}";
+                    var label = $"{person.DisplayName} ({identifier})" + (person.IsActive ? "" : " (inactive)");
+                    Assert.Matches($"<option[^>]*value=\"{person.Id}\"[^>]*>{Regex.Escape(label)}</option>", select);
+                }
+                Assert.Matches($"<option[^>]*value=\"{unique.Id}\"[^>]*>{Regex.Escape(unique.DisplayName)}</option>", select);
+                if (creating) Assert.DoesNotContain($"value=\"{duplicates[2].Id}\"", select);
+                Assert.Contains(">None</option>", select);
+            }
+        }
+    }
+
     [Fact]
     public async Task Leaders_can_be_nonmembers_and_save_retain_inactive_clear_and_audit_each_role()
     {
