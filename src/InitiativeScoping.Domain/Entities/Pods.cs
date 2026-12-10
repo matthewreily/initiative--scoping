@@ -27,6 +27,12 @@ public class Pod
     public bool IsActive { get; set; } = true;
     public string? Description { get; set; }
     public List<PodMember> Members { get; set; } = [];
+    public int? ScrumMasterId { get; set; }
+    public Person? ScrumMaster { get; set; }
+    public int? ProductManagerId { get; set; }
+    public Person? ProductManager { get; set; }
+    public int? EngineeringLeaderId { get; set; }
+    public Person? EngineeringLeader { get; set; }
     public List<PodApplication> Applications { get; set; } = [];
     public List<PodPlatform> Platforms { get; set; } = [];
 }

@@ -45,6 +45,9 @@ public static class PodReportPdf
         {
             section.AddParagraph(pod.Name, StyleNames.Heading1);
             Line(section, "Business unit", pod.BusinessUnit);
+            Line(section, "Scrum master", pod.ScrumMaster);
+            Line(section, "Product manager", pod.ProductManager);
+            Line(section, "Engineering leader", pod.EngineeringLeader);
             if (condensed)
             {
                 Line(section, "Active members", pod.ActiveMemberCount.ToString());

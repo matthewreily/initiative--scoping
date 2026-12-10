@@ -23,6 +23,14 @@ public class ApplicationEditModel : CatalogEditModel
 
 public class PodEditModel : CatalogEditModel
 {
+    [Display(Name = "Scrum master")] public int? ScrumMasterId { get; set; }
+    [Display(Name = "Product manager")] public int? ProductManagerId { get; set; }
+    [Display(Name = "Engineering leader")] public int? EngineeringLeaderId { get; set; }
+    public Dictionary<string, int?> OriginalLeaderIds { get; set; } = [];
+    public Dictionary<int, string> LeadershipLabels { get; set; } = [];
+    public List<Person> ScrumMasters { get; set; } = [];
+    public List<Person> ProductManagers { get; set; } = [];
+    public List<Person> EngineeringLeaders { get; set; } = [];
     [Range(1, int.MaxValue)] public int BusinessUnitId { get; set; }
     [StringLength(2000)] public string? Description { get; set; }
     public int[] PersonIds { get; set; } = [];
